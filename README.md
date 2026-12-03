@@ -111,8 +111,8 @@ status holds the storage URI, the check result and the values for **Deploy model
 
 ## Quick start
 
-> CI publishes `ghcr.io/kweights/kweights:main`. While this repository is private, the image is private
-> too: see [the installation guide](docs/getting-started/installation.md).
+> CI publishes `ghcr.io/kweights/kweights:main` and `ghcr.io/kweights/kweights-operator:main` from the
+> main branch. Release tags start with v0.2.0. See [the installation guide](docs/getting-started/installation.md).
 
 ```bash
 git clone https://github.com/kweights/kweights.git

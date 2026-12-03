@@ -7,7 +7,6 @@ sidebar:
 
 kweights installs with a Helm chart, in its own namespace.
 The chart is in `deploy/helm/kweights` in the [main repository](https://github.com/kweights/kweights).
-The repository is private until the first release, v0.2.0. The steps below are for that release.
 
 ## Before you start
 
@@ -26,8 +25,7 @@ The repository is private until the first release, v0.2.0. The steps below are f
 > [!NOTE]
 > CI publishes the images `ghcr.io/kweights/kweights` and `ghcr.io/kweights/kweights-operator`
 > with the tag `main` (and `sha-<commit>`). Releases will add a version tag; the first will be
-> v0.2.0. While the code repository is private, the images are private too. Give the cluster a
-> pull secret, or build the images and push them to a registry the cluster can pull from.
+> v0.2.0. To use your own registry, build the images and push them there.
 
 ```bash
 git clone https://github.com/kweights/kweights.git
