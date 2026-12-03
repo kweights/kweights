@@ -36,7 +36,7 @@ Members of `adminGroups` see and manage every user's import jobs on the Activity
 They get **no** extra access to projects: project access always comes from RBAC.
 
 ```bash
-helm upgrade kweights deploy/helm/kweights -n kweights --reuse-values \
+helm upgrade kweights oci://ghcr.io/kweights/charts/kweights --version 0.2.0 -n kweights --reuse-values \
   --set adminGroups='{ai-platform-admins}'
 ```
 

@@ -31,13 +31,11 @@ Tested on OpenShift AI 3.5.3 (OpenShift 4.22) with `operator.enabled=true`:
 - retry with the annotation `kweights.github.io/retry`;
 - `deletionPolicy: Delete` removes the files;
 - a clear message for a repository that does not exist;
-- OpenShift sign-in.
-
-Not tested yet: the web UI in a browser together with the operator.
+- OpenShift sign-in;
+- the web UI with the operator: an import started on the Import page runs as a `KWeight`.
 
 ## Next
 
-- The first release, v0.2.0: a version tag, published images and the chart on ghcr.io.
 - Install the operator through OperatorHub (OLM).
 - Register imported models in the Model Registry (`spec.register`). Its tools can then build
   an OCI image (ModelCar).

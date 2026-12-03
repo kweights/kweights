@@ -29,7 +29,7 @@ tested in a browser yet.
 ## Turn it on
 
 ```bash
-helm upgrade --install kweights deploy/helm/kweights -n kweights --set operator.enabled=true
+helm upgrade --install kweights oci://ghcr.io/kweights/charts/kweights --version 0.2.0 -n kweights --set operator.enabled=true
 ```
 
 This installs the CRD, the operator and roles: project editors and admins may create

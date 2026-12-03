@@ -6,7 +6,8 @@ sidebar:
 ---
 
 kweights installs with a Helm chart, in its own namespace.
-The chart is in `deploy/helm/kweights` in the [main repository](https://github.com/kweights/kweights).
+The chart is published at `oci://ghcr.io/kweights/charts/kweights`; its source is `deploy/helm/kweights`
+in the [main repository](https://github.com/kweights/kweights).
 
 ## Before you start
 
@@ -20,12 +21,11 @@ The chart is in `deploy/helm/kweights` in the [main repository](https://github.c
   each import that runs at the same time (default: 2 imports, 100 GiB).
 - Egress to `huggingface.co` and its file hosts, or a Hub mirror (`imports.hfEndpoint`).
 
-## Build the images
+## Images
 
-> [!NOTE]
-> CI publishes the images `ghcr.io/kweights/kweights` and `ghcr.io/kweights/kweights-operator`
-> with the tag `main` (and `sha-<commit>`). Each release adds a version tag, such as `0.2.0`; the chart uses
-> the tag of its own version. To use your own registry, build the images and push them there.
+The chart pulls `ghcr.io/kweights/kweights` and `ghcr.io/kweights/kweights-operator` with the tag of
+its own version (`0.2.0`). The `main` tag follows the main branch. For a disconnected cluster or
+your own registry, build the images and push them there:
 
 ```bash
 git clone https://github.com/kweights/kweights.git
@@ -51,7 +51,7 @@ In every mode, permissions come from Kubernetes RBAC.
 Users sign in with the cluster's login page. An oauth-proxy sidecar runs in front of the app.
 
 ```bash
-helm install kweights deploy/helm/kweights \
+helm install kweights oci://ghcr.io/kweights/charts/kweights --version 0.2.0 \
   --namespace kweights --create-namespace \
   --set adminGroups='{ai-platform-admins}'
 ```
@@ -67,7 +67,7 @@ oc create secret generic kweights-oidc -n kweights \
   --from-literal=OIDC_CLIENT_SECRET='<client secret>' \
   --from-literal=SESSION_SECRET="$(openssl rand -base64 48)"
 
-helm install kweights deploy/helm/kweights \
+helm install kweights oci://ghcr.io/kweights/charts/kweights --version 0.2.0 \
   --namespace kweights \
   --set auth.mode=oidc \
   --set auth.oidc.issuer=https://keycloak.example.com/realms/ai \
@@ -124,7 +124,7 @@ auth:
 ```
 
 ```bash
-helm install kweights deploy/helm/kweights \
+helm install kweights oci://ghcr.io/kweights/charts/kweights --version 0.2.0 \
   --namespace kweights --create-namespace -f proxy-values.yaml
 ```
 
@@ -155,7 +155,7 @@ See [access and permissions](../administration/access.md).
 The operator is off by default. Turn it on with one value, at install or later:
 
 ```bash
-helm upgrade --install kweights deploy/helm/kweights -n kweights --reuse-values \
+helm upgrade --install kweights oci://ghcr.io/kweights/charts/kweights --version 0.2.0 -n kweights --reuse-values \
   --set operator.enabled=true
 ```
 
@@ -181,7 +181,7 @@ The operator and PVC imports were tested on OpenShift AI 3.5. See
 ## Upgrade and uninstall
 
 ```bash
-helm upgrade kweights deploy/helm/kweights -n kweights --reuse-values
+helm upgrade kweights oci://ghcr.io/kweights/charts/kweights --version <new version> -n kweights --reuse-values
 helm uninstall kweights -n kweights
 ```
 

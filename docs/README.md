@@ -47,7 +47,7 @@ Who may import where is decided by the cluster's own RBAC.
 | Helm chart, Prometheus metrics                                             | v0.1                             |
 | `KWeight` custom resource and operator (`oc get kweights`)                 | v0.2, tested on OpenShift AI 3.5 |
 | PVC targets, marked as model storage for the dashboard                     | v0.2, tested on OpenShift AI 3.5 |
-| First release (v0.2.0): published images and chart                         | Next                             |
+| First release (v0.2.0): published images and chart                         | v0.2.0, 4 Dec 2026               |
 | Install from OperatorHub                                                   | Planned                          |
 | Register imported models in Model Registry                                 | Planned                          |
 

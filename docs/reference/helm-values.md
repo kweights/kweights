@@ -3,7 +3,7 @@ title: Helm values
 description: The main values of the kweights Helm chart.
 ---
 
-The chart is in `deploy/helm/kweights`. Set values with `--set`, `--set-json` or `-f values.yaml`.
+The chart is `oci://ghcr.io/kweights/charts/kweights` (source: `deploy/helm/kweights`). Set values with `--set`, `--set-json` or `-f values.yaml`.
 
 | Value                                                    | Default                                       | Meaning                                                                                    |
 | -------------------------------------------------------- | --------------------------------------------- | ------------------------------------------------------------------------------------------ |

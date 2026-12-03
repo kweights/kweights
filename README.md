@@ -112,18 +112,13 @@ status holds the storage URI, the check result and the values for **Deploy model
 
 ## Quick start
 
-> CI publishes `ghcr.io/kweights/kweights:main` and `ghcr.io/kweights/kweights-operator:main` from the
-> main branch. Release tags start with v0.2.0. See [the installation guide](docs/getting-started/installation.md).
-
-```bash
-git clone https://github.com/kweights/kweights.git
-cd kweights
-```
+The chart and the images are on ghcr.io. Add `--set operator.enabled=true` for the `KWeight`
+operator and PVC targets. [The installation guide](docs/getting-started/installation.md) has all options.
 
 **OpenShift login** (default; users sign in with the cluster's own login page):
 
 ```bash
-helm install kweights deploy/helm/kweights \
+helm install kweights oci://ghcr.io/kweights/charts/kweights --version 0.2.0 \
   --namespace kweights --create-namespace \
   --set auth.mode=openshift \
   --set adminGroups='{ai-platform-admins}'
@@ -137,7 +132,7 @@ oc create secret generic kweights-oidc -n kweights \
   --from-literal=OIDC_CLIENT_SECRET='<client secret>' \
   --from-literal=SESSION_SECRET="$(openssl rand -base64 48)"
 
-helm install kweights deploy/helm/kweights \
+helm install kweights oci://ghcr.io/kweights/charts/kweights --version 0.2.0 \
   --namespace kweights \
   --set auth.mode=oidc \
   --set auth.oidc.issuer=https://keycloak.example.com/realms/ai \
@@ -153,7 +148,7 @@ headers, so only the proxy may reach it. Run the proxy as a sidecar, or name it 
 `auth.proxy.allowedFrom`. The chart refuses an install that does neither.
 
 ```bash
-helm install kweights deploy/helm/kweights \
+helm install kweights oci://ghcr.io/kweights/charts/kweights --version 0.2.0 \
   --namespace kweights --create-namespace \
   -f proxy-values.yaml   # auth.mode=proxy, auth.proxy.userHeader, auth.proxy.groupsHeader, sidecar
 ```
