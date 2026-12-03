@@ -4,7 +4,7 @@ IMG ?= localhost/kweights-operator:dev
 CONTROLLER_GEN = go tool controller-gen
 CHART = ../deploy/helm/kweights
 
-.PHONY: all generate fmt vet test build image
+.PHONY: all generate fmt vet test build image bundle
 
 all: generate fmt vet test build
 
@@ -31,3 +31,8 @@ build:
 
 image:
 	podman build -t $(IMG) .
+
+## bundle: the OLM bundle in bundle/VERSION (make bundle VERSION=0.3.0 [REPLACES=0.2.9])
+VERSION ?= 0.3.0
+bundle:
+	python3 hack/bundle.py $(VERSION) $(if $(REPLACES),--replaces $(REPLACES))

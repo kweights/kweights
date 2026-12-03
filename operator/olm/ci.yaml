@@ -1,0 +1,5 @@
+# operators/kweights/ci.yaml in redhat-openshift-ecosystem/community-operators-prod.
+# Each new version names the previous one with `replaces` (hack/bundle.py --replaces).
+updateGraph: replaces-mode
+reviewers:
+  - karimitanii

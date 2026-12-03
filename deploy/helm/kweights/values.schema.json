@@ -121,6 +121,7 @@
       "additionalProperties": false,
       "properties": {
         "enabled": {"type": "boolean"},
+        "external": {"type": "boolean"},
         "image": {"$ref": "#/definitions/image"},
         "webImports": {"type": "boolean"},
         "installCRD": {"type": "boolean"},

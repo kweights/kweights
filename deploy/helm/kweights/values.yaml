@@ -122,7 +122,13 @@ imports:
 # tested on a cluster. Each import then runs as a Job in its project, and the web page
 # creates KWeights instead of downloading in its own pod.
 operator:
-  enabled: false
+  # Imports run as KWeights: `oc get kweights`, PVC targets, GitOps. false: the web app runs
+  # imports itself (S3 only) and no CustomResourceDefinition is installed.
+  enabled: true
+  # The operator was installed some other way, for example from OperatorHub: this chart then
+  # installs only the web app, which creates KWeights. The CRD, the operator and the aggregated
+  # roles come from that installation.
+  external: false
   image:
     repository: ghcr.io/kweights/kweights-operator
     # Defaults to the chart's appVersion.

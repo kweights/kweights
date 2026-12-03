@@ -57,7 +57,9 @@ For another CA, put it in a ConfigMap and set `trustedCA.configMap.name` and `.k
 ## Cluster-wide proxy
 
 Set the proxy variables with `extraEnv`. `NO_PROXY` must include the Kubernetes API and
-in-cluster S3:
+in-cluster S3. The chart also gives them to the operator, which passes them on to each import
+Job. An operator installed from OperatorHub gets them from OLM on clusters with a cluster-wide
+proxy:
 
 ```yaml
 extraEnv:

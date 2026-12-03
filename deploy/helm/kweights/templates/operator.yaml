@@ -1,4 +1,4 @@
-{{- if .Values.operator.enabled }}
+{{- if and .Values.operator.enabled (not .Values.operator.external) }}
 {{- $name := include "kweights.operatorName" . }}
 {{- $clusterName := printf "%s-operator" (include "kweights.clusterName" .) | trunc 63 | trimSuffix "-" }}
 {{- $op := .Values.operator }}
@@ -107,6 +107,16 @@ spec:
             - --metrics-bind-address=:8080
             - --health-probe-bind-address=:8081
             - --zap-encoder={{ if eq .Values.logFormat "text" }}console{{ else }}json{{ end }}
+          {{- $proxy := list "HTTP_PROXY" "HTTPS_PROXY" "NO_PROXY" "http_proxy" "https_proxy" "no_proxy" }}
+          {{- $proxyEnv := list }}
+          {{- range .Values.extraEnv }}
+          {{- if has .name $proxy }}{{ $proxyEnv = append $proxyEnv . }}{{ end }}
+          {{- end }}
+          {{- with $proxyEnv }}
+          # The proxy variables of extraEnv; the operator passes them on to each importer.
+          env:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
           ports:
             - name: metrics
               containerPort: 8080

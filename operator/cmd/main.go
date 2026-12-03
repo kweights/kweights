@@ -5,6 +5,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"strings"
 
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
@@ -48,6 +49,13 @@ func main() {
 	flag.IntVar(&backoff, "backoff-limit", 3, "Retries of a crashed or evicted importer pod.")
 	opts := zap.Options{}
 	opts.BindFlags(flag.CommandLine)
+	// Every flag can also come from an environment variable: --staging-size from
+	// KWEIGHTS_STAGING_SIZE, and so on. OperatorHub installs can only set environment
+	// variables (Subscription spec.config.env). A flag on the command line wins.
+	if err := flagsFromEnv(flag.CommandLine, os.LookupEnv); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(2)
+	}
 	flag.Parse()
 	ctrl.SetLogger(zap.New(zap.UseFlagOptions(&opts)))
 	setupLog := ctrl.Log.WithName("setup")
@@ -60,6 +68,7 @@ func main() {
 		fail(fmt.Errorf("--importer-image is required"), "invalid flags")
 	}
 	cfg.ImporterPullPolicy = corev1.PullPolicy(pullPolicy)
+	cfg.ProxyEnv = controller.ProxyEnvFrom(os.LookupEnv)
 	cfg.BackoffLimit = int32(backoff)
 	var err error
 	if cfg.StagingSize, err = resource.ParseQuantity(stagingSize); err != nil {
@@ -121,4 +130,22 @@ func resources(cpuReq, memReq, cpuLim, memLim string) (corev1.ResourceRequiremen
 		v.list[v.name] = q
 	}
 	return out, nil
+}
+
+// envName is the environment variable of a flag: importer-image -> KWEIGHTS_IMPORTER_IMAGE.
+func envName(flagName string) string {
+	return "KWEIGHTS_" + strings.ToUpper(strings.ReplaceAll(flagName, "-", "_"))
+}
+
+// flagsFromEnv sets each flag that has an environment variable as its default value.
+func flagsFromEnv(fs *flag.FlagSet, lookup func(string) (string, bool)) error {
+	var err error
+	fs.VisitAll(func(f *flag.Flag) {
+		if v, ok := lookup(envName(f.Name)); ok && err == nil {
+			if e := fs.Set(f.Name, v); e != nil {
+				err = fmt.Errorf("%s: %w", envName(f.Name), e)
+			}
+		}
+	})
+	return err
 }
