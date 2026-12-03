@@ -1,0 +1,6 @@
+# Default install: OpenShift login, every project's S3 connections.
+adminGroups:
+  - ai-platform-admins
+metrics:
+  serviceMonitor:
+    enabled: true

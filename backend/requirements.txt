@@ -1,0 +1,16 @@
+# Runtime dependencies (pinned; update deliberately and re-test).
+# The first block is the set proven by the first lab version.
+fastapi==0.165.0
+starlette==1.10.0
+uvicorn==0.54.0
+authlib==1.9.10
+httpx==0.28.1
+itsdangerous==2.2.0
+requests==2.34.2
+huggingface_hub==2.4.0
+boto3==1.44.10
+botocore==1.44.10
+markdown-it-py==4.3.0
+nh3==0.3.8
+# Added for the community version.
+prometheus_client==0.26.0

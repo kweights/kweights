@@ -1,0 +1,21 @@
+{{- /* No data here: OpenShift fills these ConfigMaps, and Helm upgrades leave the data alone. */}}
+{{- if .Values.trustedCA.clusterBundle }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "kweights.fullname" . }}-trusted-ca
+  labels:
+    {{- include "kweights.labels" . | nindent 4 }}
+    config.openshift.io/inject-trusted-cabundle: "true"
+{{- end }}
+{{- if .Values.trustedCA.serviceCA }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "kweights.fullname" . }}-service-ca
+  labels:
+    {{- include "kweights.labels" . | nindent 4 }}
+  annotations:
+    service.beta.openshift.io/inject-cabundle: "true"
+{{- end }}

@@ -1,0 +1,20 @@
+auth:
+  mode: none
+  none:
+    allow: true
+connections:
+  source: static
+  static:
+    objectBucketClaim: models
+trustedCA:
+  clusterBundle: false
+route:
+  enabled: false
+ingress:
+  enabled: true
+  host: kweights.example.com
+  tls:
+    - secretName: kweights-tls
+persistence:
+  enabled: false
+  size: 50Gi

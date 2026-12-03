@@ -1,0 +1,31 @@
+kweights {{ .Chart.AppVersion }} is installed in namespace {{ .Release.Namespace }}.
+{{- $url := include "kweights.publicUrl" . }}
+
+Sign-in: {{ .Values.auth.mode }}
+{{- if eq .Values.auth.mode "none" }}  (DEVELOPMENT ONLY: everyone acts as "{{ .Values.auth.none.user }}")
+{{- end }}
+Storage: {{ if eq .Values.connections.source "kubernetes" }}S3 connections of OpenShift AI projects{{ if .Values.connections.namespaces }} in {{ join ", " .Values.connections.namespaces }}{{ end }}{{ else }}one bucket ({{ .Values.connections.static.displayName }}){{ end }}
+
+{{- if include "kweights.externalProxy" . }}
+
+No Route was created: users reach kweights through your proxy, which must forward to
+  http://{{ include "kweights.fullname" . }}.{{ .Release.Namespace }}.svc:8080
+{{- else if .Values.route.enabled }}
+
+Open: {{ if $url }}{{ $url }}{{ else }}oc get route {{ include "kweights.fullname" . }} -n {{ .Release.Namespace }} -o jsonpath='https://{.spec.host}{"\n"}'{{ end }}
+{{- else if .Values.ingress.enabled }}
+
+Open: {{ $url }}
+{{- end }}
+{{- if eq .Values.connections.source "kubernetes" }}
+
+Who can do what (Kubernetes RBAC, checked for every request):
+  - import into a project's connections: "get secrets" in the project (the edit or admin role)
+  - delete models: "create rolebindings" in the project (the admin role)
+{{- end }}
+{{- if .Values.adminGroups }}
+  - {{ join ", " .Values.adminGroups }}: see and manage every import job
+{{- end }}
+
+The data volume holds the job list and the staging area. It must hold the largest single
+file of each running import ({{ .Values.imports.workers }} at a time).

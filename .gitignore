@@ -1,0 +1,23 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+# Local data and build output
+.data/
+backend/kweights/static/
+# Frontend
+node_modules/
+frontend/dist/
+
+# Local project memory (SQLite + notes), not shared
+memory/
+operator/bin/
+
+# Local lab cluster notes, scripts and tools (never committed)
+/lab/
+
+# Personal Claude Code notes for this checkout
+CLAUDE.local.md

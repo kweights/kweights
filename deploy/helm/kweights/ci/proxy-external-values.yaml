@@ -1,0 +1,10 @@
+auth:
+  mode: proxy
+  proxy:
+    allowedFrom:
+      - namespaceSelector:
+          matchLabels:
+            kubernetes.io/metadata.name: gateway
+        podSelector:
+          matchLabels:
+            app: gateway

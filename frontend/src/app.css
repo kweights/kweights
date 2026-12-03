@@ -1,0 +1,121 @@
+/* kweights brand on top of PatternFly 6 (colours from brand/README.md). */
+
+:root {
+  --ml-ink: #14233c;
+  --ml-teal: #0e7c86;
+  --ml-panel: #0a5d65;
+  --ml-amber: #f5a524;
+
+  /* System fonts: PatternFly's own font files are not bundled. */
+  --pf-t--global--font--family--body: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", Cantarell, "Helvetica Neue", Arial, sans-serif;
+  --pf-t--global--font--family--heading: var(--pf-t--global--font--family--body);
+  --pf-t--global--font--family--mono: ui-monospace, "SFMono-Regular", "Cascadia Mono", "Liberation Mono", Menlo, Consolas, monospace;
+
+  --pf-t--global--color--brand--default: var(--ml-teal);
+  --pf-t--global--color--brand--hover: var(--ml-panel);
+  --pf-t--global--color--brand--clicked: var(--ml-panel);
+}
+
+:root.pf-v6-theme-dark {
+  --ml-teal: #1c9ca3;
+  --ml-panel: #3cc3c3;
+  --pf-t--global--color--brand--default: #3cc3c3;
+  --pf-t--global--color--brand--hover: #6fd6d6;
+  --pf-t--global--color--brand--clicked: #6fd6d6;
+}
+
+.pf-v6-c-masthead {
+  --pf-v6-c-masthead--BackgroundColor: var(--ml-ink);
+  color: #e6edf5;
+}
+:root.pf-v6-theme-dark .pf-v6-c-masthead {
+  --pf-v6-c-masthead--BackgroundColor: #0d1522;
+}
+
+.ml-brand {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  color: #e6edf5;
+  font-weight: 700;
+  font-size: 1.2rem;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.ml-brand img { height: 32px; width: 32px; }
+.ml-brand .ml-accent { color: #3cc3c3; }
+.ml-brand:hover { color: #fff; text-decoration: none; }
+
+.ml-masthead-text { color: #e6edf5; }
+
+.ml-mono { font-family: var(--pf-t--global--font--family--mono); word-break: break-all; }
+.ml-muted { color: var(--pf-t--global--text--color--subtle); }
+.ml-small { font-size: var(--pf-t--global--font--size--sm); }
+
+/* Model README (HTML sanitised by the server). */
+.ml-readme { max-height: 28rem; overflow: auto; overflow-wrap: anywhere; }
+.ml-readme img { max-width: 100%; height: auto; }
+.ml-readme pre { white-space: pre-wrap; background: var(--pf-t--global--background--color--secondary--default); padding: 0.5rem; }
+.ml-readme table { border-collapse: collapse; }
+.ml-readme td, .ml-readme th { border: 1px solid var(--pf-t--global--border--color--default); padding: 0.25rem 0.5rem; }
+
+.ml-file-list { max-height: 26rem; overflow: auto; padding-right: 0.5rem; }
+.ml-file-list .pf-v6-c-check { margin-bottom: 0.35rem; }
+.ml-file-list .pf-v6-c-check__label { display: block; width: 100%; min-width: 0; }
+/* File name left, size right, on one line: the size cannot be mistaken for the next file's. */
+.ml-file-row { display: flex; width: 100%; justify-content: space-between; align-items: baseline; gap: 1rem; }
+.ml-file-row > .ml-mono { overflow-wrap: anywhere; }
+.ml-file-row > .ml-small { white-space: nowrap; }
+.ml-summary-long { grid-column: span 2; }
+.ml-summary-long-value { font-size: 1rem; font-weight: 600; overflow-wrap: anywhere; line-height: 1.4; }
+.ml-deploy dt { font-weight: 600; }
+.ml-deploy dd { margin: 0 0 0.75rem; }
+
+/* PatternFly 6 has no dark masthead: make the masthead's own controls light on the ink background.
+   Only the toggles themselves, so the user menu (rendered inside the masthead) keeps normal colours. */
+.pf-v6-c-masthead .pf-v6-c-button.pf-m-plain,
+.pf-v6-c-masthead .pf-v6-c-menu-toggle {
+  --pf-t--global--icon--color--regular: #e6edf5;
+  --pf-t--global--icon--color--hover: #ffffff;
+  --pf-t--global--text--color--regular: #e6edf5;
+  --pf-t--global--text--color--hover: #ffffff;
+  --pf-v6-c-menu-toggle--Color: #e6edf5;
+  --pf-v6-c-menu-toggle--m-plain--Color: #e6edf5;
+  --pf-v6-c-menu-toggle--hover--Color: #ffffff;
+  --pf-v6-c-button--m-plain--Color: #e6edf5;
+  --pf-v6-c-button--m-plain--hover--Color: #ffffff;
+  color: #e6edf5;
+}
+
+/* Side menu toggle, styled like the OpenShift console's: a rounded square, an outline on hover,
+   and the icon changes to show what a click does. */
+.pf-v6-c-masthead .ml-nav-toggle {
+  --pf-v6-c-button--BorderRadius: 8px;
+  --pf-v6-c-button--m-plain--BackgroundColor: rgb(255 255 255 / 10%);
+  --pf-v6-c-button--m-plain--hover--BackgroundColor: rgb(255 255 255 / 10%);
+  --pf-v6-c-button--m-plain--BorderColor: transparent;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  width: 2.5rem;
+  height: 2.5rem;
+  padding: 0;
+  justify-content: center;
+}
+.pf-v6-c-masthead .ml-nav-toggle svg { width: 1.25rem; height: 1.25rem; }
+.pf-v6-c-masthead .ml-nav-toggle,
+.pf-v6-c-masthead .ml-nav-toggle .pf-v6-c-button__text,
+.pf-v6-c-masthead .ml-theme-toggle .pf-v6-c-button__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.pf-v6-c-masthead .ml-theme-toggle svg { width: 1.25rem; height: 1.25rem; }
+.pf-v6-c-masthead .ml-nav-toggle:hover,
+.pf-v6-c-masthead .ml-nav-toggle:focus-visible { border-color: #e6edf5; }
+.ml-nav-toggle .ml-nav-icon-rest { display: inline-flex; }
+.ml-nav-toggle .ml-nav-icon-hover { display: none; }
+.ml-nav-toggle:hover .ml-nav-icon-rest,
+.ml-nav-toggle:focus-visible .ml-nav-icon-rest { display: none; }
+.ml-nav-toggle:hover .ml-nav-icon-hover,
+.ml-nav-toggle:focus-visible .ml-nav-icon-hover { display: inline-flex; }
+

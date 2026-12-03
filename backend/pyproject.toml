@@ -1,0 +1,33 @@
+[project]
+name = "kweights"
+dynamic = ["version"]
+description = "Import Hugging Face models into the S3 connections of OpenShift AI projects"
+license = "Apache-2.0"
+requires-python = ">=3.12"
+
+[tool.setuptools.dynamic]
+version = { attr = "kweights.__version__" }
+
+[tool.setuptools.packages.find]
+include = ["kweights*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "S", "ASYNC"]
+ignore = [
+    "S101",   # assert is fine in tests and for invariants
+    "S104",   # binding 0.0.0.0 is intended in a container
+    "B008",   # FastAPI Depends()/Query() in defaults
+    "UP037",  # quoted annotations kept for readability with __future__ annotations
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S", "B"]

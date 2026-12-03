@@ -1,0 +1,124 @@
+// Command kweights-operator runs the KWeight controller.
+package main
+
+import (
+	"flag"
+	"fmt"
+	"os"
+
+	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/resource"
+	"k8s.io/apimachinery/pkg/runtime"
+	utilruntime "k8s.io/apimachinery/pkg/util/runtime"
+	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
+	ctrl "sigs.k8s.io/controller-runtime"
+	"sigs.k8s.io/controller-runtime/pkg/healthz"
+	"sigs.k8s.io/controller-runtime/pkg/log/zap"
+	metricsserver "sigs.k8s.io/controller-runtime/pkg/metrics/server"
+
+	kwv1 "github.com/kweights/kweights/operator/api/v1alpha1"
+	"github.com/kweights/kweights/operator/internal/controller"
+)
+
+// +kubebuilder:rbac:groups=coordination.k8s.io,resources=leases,verbs=get;list;watch;create;update;patch;delete
+// +kubebuilder:rbac:groups="",resources=events,verbs=create;patch
+
+func main() {
+	var (
+		metricsAddr, probeAddr                   string
+		leaderElect                              bool
+		cfg                                      controller.Config
+		pullPolicy, stagingSize                  string
+		cpuRequest, memRequest, cpuLimit, memLim string
+		backoff                                  int
+	)
+	flag.StringVar(&metricsAddr, "metrics-bind-address", ":8080", "Address of the metrics endpoint (0 turns it off).")
+	flag.StringVar(&probeAddr, "health-probe-bind-address", ":8081", "Address of /healthz and /readyz.")
+	flag.BoolVar(&leaderElect, "leader-elect", false, "Use leader election (for more than one replica).")
+	flag.StringVar(&cfg.ImporterImage, "importer-image", "", "Image that runs `python -m kweights.importer` (required).")
+	flag.StringVar(&pullPolicy, "importer-pull-policy", string(corev1.PullIfNotPresent), "Pull policy of the importer image.")
+	flag.StringVar(&cfg.HFEndpoint, "hf-endpoint", "", "Hugging Face Hub URL or mirror (default huggingface.co).")
+	flag.StringVar(&stagingSize, "staging-size", "100Gi", "Size of the staging volume of S3 imports (holds the largest file).")
+	flag.StringVar(&cfg.StagingStorageClass, "staging-storage-class", "", "Storage class for a staging PVC per import (default: emptyDir).")
+	flag.BoolVar(&cfg.OpenShiftCA, "openshift-ca", false, "Trust OpenShift's cluster CA bundle and service CA in importers.")
+	flag.StringVar(&cpuRequest, "importer-cpu-request", "250m", "CPU request of the importer.")
+	flag.StringVar(&memRequest, "importer-memory-request", "512Mi", "Memory request of the importer.")
+	flag.StringVar(&cpuLimit, "importer-cpu-limit", "", "CPU limit of the importer (default none).")
+	flag.StringVar(&memLim, "importer-memory-limit", "2Gi", "Memory limit of the importer.")
+	flag.IntVar(&backoff, "backoff-limit", 3, "Retries of a crashed or evicted importer pod.")
+	opts := zap.Options{}
+	opts.BindFlags(flag.CommandLine)
+	flag.Parse()
+	ctrl.SetLogger(zap.New(zap.UseFlagOptions(&opts)))
+	setupLog := ctrl.Log.WithName("setup")
+
+	fail := func(err error, msg string) {
+		setupLog.Error(err, msg)
+		os.Exit(1)
+	}
+	if cfg.ImporterImage == "" {
+		fail(fmt.Errorf("--importer-image is required"), "invalid flags")
+	}
+	cfg.ImporterPullPolicy = corev1.PullPolicy(pullPolicy)
+	cfg.BackoffLimit = int32(backoff)
+	var err error
+	if cfg.StagingSize, err = resource.ParseQuantity(stagingSize); err != nil {
+		fail(err, "invalid --staging-size")
+	}
+	if cfg.Resources, err = resources(cpuRequest, memRequest, cpuLimit, memLim); err != nil {
+		fail(err, "invalid importer resources")
+	}
+
+	scheme := runtime.NewScheme()
+	utilruntime.Must(clientgoscheme.AddToScheme(scheme))
+	utilruntime.Must(kwv1.AddToScheme(scheme))
+
+	mgr, err := ctrl.NewManager(ctrl.GetConfigOrDie(), ctrl.Options{
+		Scheme:                 scheme,
+		Metrics:                metricsserver.Options{BindAddress: metricsAddr},
+		HealthProbeBindAddress: probeAddr,
+		LeaderElection:         leaderElect,
+		LeaderElectionID:       "kweights-operator.kweights.github.io",
+	})
+	if err != nil {
+		fail(err, "cannot create the manager")
+	}
+	r := &controller.KWeightReconciler{
+		Client: mgr.GetClient(), APIReader: mgr.GetAPIReader(), Scheme: mgr.GetScheme(), Config: cfg,
+	}
+	if err := r.SetupWithManager(mgr); err != nil {
+		fail(err, "cannot set up the controller")
+	}
+	if err := mgr.AddHealthzCheck("healthz", healthz.Ping); err != nil {
+		fail(err, "cannot add the health check")
+	}
+	if err := mgr.AddReadyzCheck("readyz", healthz.Ping); err != nil {
+		fail(err, "cannot add the ready check")
+	}
+	setupLog.Info("starting", "importerImage", cfg.ImporterImage)
+	if err := mgr.Start(ctrl.SetupSignalHandler()); err != nil {
+		fail(err, "the manager stopped")
+	}
+}
+
+func resources(cpuReq, memReq, cpuLim, memLim string) (corev1.ResourceRequirements, error) {
+	out := corev1.ResourceRequirements{Requests: corev1.ResourceList{}, Limits: corev1.ResourceList{}}
+	for _, v := range []struct {
+		list  corev1.ResourceList
+		name  corev1.ResourceName
+		value string
+	}{
+		{out.Requests, corev1.ResourceCPU, cpuReq}, {out.Requests, corev1.ResourceMemory, memReq},
+		{out.Limits, corev1.ResourceCPU, cpuLim}, {out.Limits, corev1.ResourceMemory, memLim},
+	} {
+		if v.value == "" {
+			continue
+		}
+		q, err := resource.ParseQuantity(v.value)
+		if err != nil {
+			return out, fmt.Errorf("%s %q: %w", v.name, v.value, err)
+		}
+		v.list[v.name] = q
+	}
+	return out, nil
+}

@@ -1,0 +1,30 @@
+{{- $web := include "kweights.webPort" . | int }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "kweights.fullname" . }}
+  labels:
+    {{- include "kweights.labels" . | nindent 4 }}
+  {{- if or .Values.service.annotations (include "kweights.oauthProxy" .) }}
+  annotations:
+    {{- if include "kweights.oauthProxy" . }}
+    # OpenShift creates this TLS secret for oauth-proxy, signed by the service CA.
+    service.beta.openshift.io/serving-cert-secret-name: {{ include "kweights.fullname" . }}-tls
+    {{- end }}
+    {{- with .Values.service.annotations }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+  {{- end }}
+spec:
+  type: {{ .Values.service.type }}
+  selector:
+    {{- include "kweights.selectorLabels" . | nindent 4 }}
+  ports:
+    - name: web
+      port: {{ $web }}
+      targetPort: {{ $web }}
+      protocol: TCP
+    - name: metrics
+      port: {{ .Values.metrics.port }}
+      targetPort: metrics
+      protocol: TCP

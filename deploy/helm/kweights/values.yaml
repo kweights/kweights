@@ -1,0 +1,255 @@
+# Default values for kweights.
+# Every value is described in docs/installation.md and docs/configuration.md.
+
+image:
+  repository: ghcr.io/kweights/kweights
+  # Defaults to the chart's appVersion.
+  tag: ""
+  # sha256:... When set, it is used instead of the tag.
+  digest: ""
+  pullPolicy: IfNotPresent
+
+imagePullSecrets: []
+nameOverride: ""
+fullnameOverride: ""
+
+# How users sign in. Permissions always come from Kubernetes RBAC, whatever the sign-in.
+auth:
+  # openshift: the cluster's login page, through an oauth-proxy sidecar.
+  # oidc:      any OpenID Connect provider (Keycloak, Entra ID, Google, Okta, ...).
+  # proxy:     a trusted reverse proxy that signs users in and sends headers.
+  # none:      no sign-in, for development only (needs auth.none.allow=true).
+  mode: openshift
+
+  openshift:
+    image:
+      repository: registry.redhat.io/openshift4/ose-oauth-proxy-rhel9
+      tag: v4.18
+      digest: sha256:645d642faa46413aa737cefac9724e8083af152f3d8f3c92ad6201a4da673ffb
+    # Optional extra check at sign-in, as JSON, e.g.
+    # '{"namespace":"kweights","resource":"services","verb":"get"}'.
+    # Without it, every cluster user may sign in; projects are still limited by RBAC.
+    sar: ""
+    cookieExpire: 8h0m0s
+    resources:
+      requests:
+        cpu: 10m
+        memory: 32Mi
+      limits:
+        memory: 128Mi
+
+  oidc:
+    issuer: ""
+    clientId: ""
+    # Secret with the keys OIDC_CLIENT_SECRET and SESSION_SECRET (32+ characters).
+    existingSecret: ""
+    scopes: openid profile email
+    usernameClaim: preferred_username
+    groupsClaim: groups
+    usernamePrefix: ""
+    groupsPrefix: ""
+    stripGroupSlash: true
+
+  proxy:
+    userHeader: X-Forwarded-User
+    emailHeader: X-Forwarded-Email
+    groupsHeader: X-Forwarded-Groups
+    logoutUrl: ""
+    # kweights trusts these headers. Only the proxy may reach it. Choose one:
+    # 1. Run the proxy in the kweights pod. kweights then listens on 127.0.0.1 only,
+    #    and the Service and Route point to the proxy.
+    sidecar:
+      enabled: false
+      # The proxy container (name, image, args, ...). It must forward to http://127.0.0.1:8080.
+      container: {}
+      # Port the proxy listens on, and whether it serves http or https.
+      port: 4180
+      scheme: http
+    # 2. The proxy runs elsewhere: only these NetworkPolicy peers may connect.
+    #    No Route is created: expose the proxy instead.
+    allowedFrom: []
+    # - namespaceSelector:
+    #     matchLabels:
+    #       kubernetes.io/metadata.name: my-gateway
+
+  none:
+    # Must be true to install without sign-in: anyone who reaches the page acts as this user.
+    allow: false
+    user: developer
+    groups:
+      - kweights-admins
+
+# Groups that may use kweights. Empty: every signed-in user.
+allowedGroups: []
+# Groups that see and manage every import job. They get no extra access to projects.
+adminGroups: []
+
+# External URL (https://...). Derived from route.host or the cluster's apps domain when empty.
+# Required with auth.mode=oidc when it cannot be derived.
+publicUrl: ""
+
+connections:
+  # kubernetes: S3 connections of OpenShift AI data science projects (RBAC per project).
+  # static:     one bucket set below, shared by all users.
+  source: kubernetes
+  projectSelector: opendatahub.io/dashboard=true
+  types:
+    - s3
+  # Limit kweights to these namespaces. The service account then reads secrets only there
+  # (RoleBindings in each namespace) instead of in the whole cluster.
+  namespaces: []
+  accessCacheSeconds: 60
+
+  static:
+    # Name of an ObjectBucketClaim in the release namespace. Its ConfigMap and Secret
+    # give the endpoint, bucket and keys.
+    objectBucketClaim: ""
+    # Or set them here. The Secret needs the keys AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY.
+    endpoint: ""
+    bucket: ""
+    region: us-east-1
+    existingSecret: ""
+    name: models
+    displayName: Models bucket
+
+imports:
+  workers: 2
+  stagingHeadroomMB: 512
+  maxListedObjects: 100000
+  hfEndpoint: https://huggingface.co
+
+# The kweights operator and the KWeight resource (kubectl get kweights). Preview: not yet
+# tested on a cluster. Each import then runs as a Job in its project, and the web page
+# creates KWeights instead of downloading in its own pod.
+operator:
+  enabled: false
+  image:
+    repository: ghcr.io/kweights/kweights-operator
+    # Defaults to the chart's appVersion.
+    tag: ""
+    digest: ""
+    pullPolicy: IfNotPresent
+  # The web page's "Import" creates KWeights (needs connections.source=kubernetes).
+  webImports: true
+  # Install the CustomResourceDefinition. It is kept when the chart is uninstalled, so
+  # KWeights (and their records of what was imported) are not lost.
+  installCRD: true
+  # Add KWeights to the edit and admin roles (create, change, delete) and to view (read).
+  aggregateRoles: true
+  # More than one replica uses leader election.
+  replicas: 1
+  # Create ConfigMaps for OpenShift's trusted CA bundle and service CA in each project
+  # that runs imports, and trust them in the importer. Turn off on plain Kubernetes.
+  openshiftCA: true
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      memory: 256Mi
+  importer:
+    # Image that runs `python -m kweights.importer`. Empty: the kweights image above.
+    image:
+      repository: ""
+      tag: ""
+      digest: ""
+    # Staging volume of S3 imports: holds the largest file of the model.
+    stagingSize: 100Gi
+    # Empty: an emptyDir on the node. Set: a PVC of this class per import.
+    stagingStorageClass: ""
+    # Retries of a crashed or evicted importer pod. Clear errors are not retried.
+    backoffLimit: 3
+    resources:
+      requests:
+        cpu: 250m
+        memory: 512Mi
+      limits:
+        memory: 2Gi
+
+# Job database and staging area. Staging holds the largest single file of each running import.
+persistence:
+  enabled: true
+  size: 100Gi
+  storageClass: ""
+  accessMode: ReadWriteOnce
+  existingClaim: ""
+  annotations: {}
+
+# Certificate authorities trusted for S3, the OIDC provider and the Hugging Face Hub.
+trustedCA:
+  # The cluster's trusted CA bundle (system CAs plus the cluster proxy's custom CAs),
+  # injected by OpenShift into a ConfigMap. Also given to oauth-proxy.
+  clusterBundle: true
+  # The OpenShift service CA, for in-cluster S3 such as https://s3.openshift-storage.svc.
+  serviceCA: true
+  # Another ConfigMap with a PEM file.
+  configMap:
+    name: ""
+    key: ca.crt
+
+route:
+  enabled: true
+  # Empty: OpenShift picks <name>-<namespace>.<apps domain>.
+  host: ""
+  annotations:
+    haproxy.router.openshift.io/timeout: 120s
+  labels: {}
+
+# For Kubernetes without Routes.
+ingress:
+  enabled: false
+  className: ""
+  host: ""
+  annotations: {}
+  # - secretName: kweights-tls
+  tls: []
+
+service:
+  type: ClusterIP
+  annotations: {}
+
+metrics:
+  # Management port: /metrics, /healthz and /readyz. The probes use it.
+  port: 9090
+  serviceMonitor:
+    enabled: false
+    interval: 30s
+    labels: {}
+
+networkPolicy:
+  enabled: true
+  # Who may reach the web port. Empty: the OpenShift router.
+  webFrom: []
+  # Who may reach the metrics port. Empty: OpenShift monitoring namespaces.
+  metricsFrom: []
+
+serviceAccount:
+  create: true
+  name: ""
+  annotations: {}
+
+rbac:
+  create: true
+
+logLevel: INFO
+logFormat: json
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 512Mi
+  limits:
+    memory: 2Gi
+
+podSecurityContext: {}
+podAnnotations: {}
+podLabels: {}
+nodeSelector: {}
+tolerations: []
+affinity: {}
+priorityClassName: ""
+
+# Extra settings, e.g. HTTPS_PROXY and NO_PROXY on clusters behind a proxy.
+extraEnv: []
+extraVolumes: []
+extraVolumeMounts: []

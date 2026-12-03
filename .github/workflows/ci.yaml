@@ -1,0 +1,250 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Backend tests and lint
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements*.txt
+      - run: pip install -r requirements-dev.txt
+      - run: ruff check kweights tests
+      - run: python -m pytest
+
+  frontend:
+    name: Frontend type check, lint and build
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci --no-audit
+      - run: npm audit --omit=dev --audit-level=high
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm run build
+
+  chart:
+    name: Helm chart lint and render (Helm ${{ matrix.helm }})
+    runs-on: ubuntu-24.04
+    strategy:
+      matrix:
+        helm: [v3.22.1, v4.3.2]
+    defaults:
+      run:
+        working-directory: deploy/helm/kweights
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: ${{ matrix.helm }}
+      - name: Lint and render every example in ci/
+        run: |
+          helm lint . --strict
+          helm template kweights . --namespace kweights > /dev/null
+          for values in ci/*.yaml; do
+            echo "::group::$values"
+            helm lint . --strict --values "$values"
+            helm template kweights . --namespace kweights --values "$values" > /dev/null
+            echo "::endgroup::"
+          done
+      - name: Unsafe or incomplete values must fail
+        run: |
+          expect_failure() {
+            if helm template kweights . --namespace kweights "$@" > /dev/null 2>&1; then
+              echo "Rendered, but should have failed: $*"; exit 1
+            fi
+          }
+          expect_failure --set auth.mode=oidc
+          expect_failure --set auth.mode=proxy
+          expect_failure --set auth.mode=none
+          expect_failure --set connections.source=static
+          expect_failure --set adminGroup=typo
+          expect_failure --set operator.enabled=true --set operator.importer.stagingSize=lots
+
+  operator:
+    name: Operator (Go)
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: operator
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: "1.26"
+          cache-dependency-path: operator/go.sum
+      - name: Format
+        run: test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
+      - name: Vet
+        run: go vet ./...
+      - name: Test
+        run: go test -race ./...
+      - name: Generated files are up to date
+        run: |
+          make generate
+          git diff --exit-code -- . ../deploy/helm/kweights/files || { echo "Run 'make generate' in operator/ and commit the result."; exit 1; }
+
+  operator-image:
+    name: Operator image
+    runs-on: ubuntu-24.04
+    needs: [operator]
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/kweights/kweights-operator
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Build
+        run: podman build --tag kweights-operator:ci operator
+      - name: Smoke test
+        run: |
+          podman run --rm kweights-operator:ci --help
+          # Without --importer-image it must refuse to start.
+          if podman run --rm kweights-operator:ci; then echo "started without --importer-image"; exit 1; fi
+      - name: Push to ghcr.io
+        if: github.event_name == 'push'
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ACTOR: ${{ github.actor }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+          SHA: ${{ github.sha }}
+        run: |
+          echo "$TOKEN" | podman login ghcr.io --username "$ACTOR" --password-stdin
+          tags="sha-${SHA::7}"
+          if [ "$REF_TYPE" = tag ]; then tags="$tags ${REF_NAME#v} latest"; else tags="$tags main"; fi
+          for tag in $tags; do
+            podman tag kweights-operator:ci "$IMAGE:$tag"
+            podman push "$IMAGE:$tag"
+          done
+
+  image:
+    name: Container image
+    runs-on: ubuntu-24.04
+    needs: [backend, frontend]
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/kweights/kweights
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Build
+        env:
+          VERSION: ${{ github.ref_type == 'tag' && github.ref_name || github.sha }}
+        run: podman build --build-arg VERSION="$VERSION" --tag kweights:ci --file Containerfile .
+      - name: Smoke test (read-only root, arbitrary user)
+        run: |
+          podman run --detach --name smoke --read-only --tmpfs /tmp --tmpfs /data:mode=0775 --user 12345:0 \
+            --env AUTH_MODE=none --env CONNECTIONS_SOURCE=static --env S3_ENDPOINT=https://s3.example.invalid \
+            --env BUCKET_NAME=models --env AWS_ACCESS_KEY_ID=smoke --env AWS_SECRET_ACCESS_KEY=smoke \
+            kweights:ci
+          # Checks run inside the container: no dependence on port publishing on the runner.
+          podman exec -i smoke python - <<'PY'
+          import time, urllib.request
+
+          def get(url):
+              with urllib.request.urlopen(url, timeout=5) as r:
+                  return r.read().decode()
+
+          for attempt in range(30):
+              try:
+                  get("http://127.0.0.1:9090/readyz")
+                  break
+              except OSError:
+                  time.sleep(1)
+          checks = {
+              "/healthz": ("http://127.0.0.1:9090/healthz", '"ok"'),
+              "web page": ("http://127.0.0.1:8080/", "<title>kweights</title>"),
+              "/api/me": ("http://127.0.0.1:8080/api/me", '"username"'),
+              "/metrics": ("http://127.0.0.1:9090/metrics", "kweights_jobs{"),
+          }
+          failed = False
+          for name, (url, expected) in checks.items():
+              ok = expected in get(url)
+              print(("ok  " if ok else "FAIL"), name)
+              failed |= not ok
+          raise SystemExit(1 if failed else 0)
+          PY
+      - name: Container logs
+        if: always()
+        run: podman logs smoke || true
+      - name: Push to ghcr.io
+        if: github.event_name == 'push'
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ACTOR: ${{ github.actor }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+          SHA: ${{ github.sha }}
+        run: |
+          echo "$TOKEN" | podman login ghcr.io --username "$ACTOR" --password-stdin
+          tags="sha-${SHA::7}"
+          if [ "$REF_TYPE" = tag ]; then tags="$tags ${REF_NAME#v} latest"; else tags="$tags main"; fi
+          for tag in $tags; do
+            podman tag kweights:ci "$IMAGE:$tag"
+            podman push "$IMAGE:$tag"
+          done
+
+  release:
+    name: Release (chart and GitHub release)
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    needs: [chart, image, operator-image]
+    permissions:
+      contents: write
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: v3.22.1
+      - name: Package and push the chart to ghcr.io
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ACTOR: ${{ github.actor }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          version="${TAG#v}"
+          helm package deploy/helm/kweights --version "$version" --app-version "$version" --destination dist
+          echo "$TOKEN" | helm registry login ghcr.io --username "$ACTOR" --password-stdin
+          helm push "dist/kweights-$version.tgz" oci://ghcr.io/kweights/charts
+      - name: GitHub release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          version="${TAG#v}"
+          # The CHANGELOG section of this version becomes the release notes.
+          awk -v v="$version" '$0 ~ "^## \\[" v "\\]" {on=1; next} /^## \[/ {on=0} on' CHANGELOG.md > notes.md
+          test -s notes.md || echo "See CHANGELOG.md." > notes.md
+          gh release create "$TAG" --verify-tag --title "kweights $version" --notes-file notes.md \
+            "dist/kweights-$version.tgz"

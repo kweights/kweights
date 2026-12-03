@@ -1,0 +1,5 @@
+# Tests and local development only (not in the image).
+-r requirements.txt
+pytest==9.2.0
+moto[server]==5.2.6
+ruff==0.17.4

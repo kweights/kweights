@@ -1,0 +1,359 @@
+{{- include "kweights.validate" . }}
+{{- $fullname := include "kweights.fullname" . }}
+{{- $oauthProxy := include "kweights.oauthProxy" . }}
+{{- $publicUrl := include "kweights.publicUrl" . }}
+{{- $caBundle := include "kweights.caBundle" . }}
+{{- $static := .Values.connections.static }}
+{{- $restricted := dict "allowPrivilegeEscalation" false "readOnlyRootFilesystem" true "capabilities" (dict "drop" (list "ALL")) }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $fullname }}
+  labels:
+    {{- include "kweights.labels" . | nindent 4 }}
+spec:
+  # One replica: the job database is SQLite on a ReadWriteOnce volume.
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "kweights.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "kweights.selectorLabels" . | nindent 8 }}
+        {{- with .Values.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      {{- with .Values.podAnnotations }}
+      annotations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+    spec:
+      serviceAccountName: {{ include "kweights.serviceAccountName" . }}
+      enableServiceLinks: false
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+        {{- with .Values.podSecurityContext }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      # Running imports are marked "interrupted" at shutdown and can be resumed.
+      terminationGracePeriodSeconds: 30
+      {{- with .Values.priorityClassName }}
+      priorityClassName: {{ . }}
+      {{- end }}
+      containers:
+        - name: kweights
+          image: {{ include "kweights.imageRef" (dict "image" .Values.image "tag" .Chart.AppVersion) }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          ports:
+            - name: http
+              containerPort: 8080
+            - name: metrics
+              containerPort: {{ .Values.metrics.port }}
+          env:
+            - name: AUTH_MODE
+              value: {{ .Values.auth.mode | quote }}
+            - name: HOST
+              value: {{ ternary "127.0.0.1" "0.0.0.0" (eq (include "kweights.localOnly" .) "true") | quote }}
+            - name: PORT
+              value: "8080"
+            - name: METRICS_PORT
+              value: {{ .Values.metrics.port | quote }}
+            {{- with $publicUrl }}
+            - name: PUBLIC_URL
+              value: {{ . | quote }}
+            {{- end }}
+            - name: ALLOWED_GROUPS
+              value: {{ join "," .Values.allowedGroups | quote }}
+            - name: ADMIN_GROUPS
+              value: {{ join "," .Values.adminGroups | quote }}
+            {{- if eq .Values.auth.mode "oidc" }}
+            {{- with .Values.auth.oidc }}
+            - name: OIDC_ISSUER
+              value: {{ .issuer | quote }}
+            - name: OIDC_CLIENT_ID
+              value: {{ .clientId | quote }}
+            - name: OIDC_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .existingSecret }}
+                  key: OIDC_CLIENT_SECRET
+            - name: SESSION_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .existingSecret }}
+                  key: SESSION_SECRET
+            - name: OIDC_SCOPES
+              value: {{ .scopes | quote }}
+            - name: OIDC_USERNAME_CLAIM
+              value: {{ .usernameClaim | quote }}
+            - name: OIDC_GROUPS_CLAIM
+              value: {{ .groupsClaim | quote }}
+            - name: OIDC_USERNAME_PREFIX
+              value: {{ .usernamePrefix | quote }}
+            - name: OIDC_GROUPS_PREFIX
+              value: {{ .groupsPrefix | quote }}
+            - name: OIDC_STRIP_GROUP_SLASH
+              value: {{ .stripGroupSlash | quote }}
+            {{- end }}
+            {{- else if eq .Values.auth.mode "proxy" }}
+            {{- with .Values.auth.proxy }}
+            - name: PROXY_USER_HEADER
+              value: {{ .userHeader | quote }}
+            - name: PROXY_EMAIL_HEADER
+              value: {{ .emailHeader | quote }}
+            - name: PROXY_GROUPS_HEADER
+              value: {{ .groupsHeader | quote }}
+            {{- with .logoutUrl }}
+            - name: PROXY_LOGOUT_URL
+              value: {{ . | quote }}
+            {{- end }}
+            {{- end }}
+            {{- else if eq .Values.auth.mode "none" }}
+            - name: DEV_USER
+              value: {{ .Values.auth.none.user | quote }}
+            - name: DEV_GROUPS
+              value: {{ join "," .Values.auth.none.groups | quote }}
+            {{- end }}
+            - name: CONNECTIONS_SOURCE
+              value: {{ .Values.connections.source | quote }}
+            {{- if eq .Values.connections.source "kubernetes" }}
+            - name: PROJECT_SELECTOR
+              value: {{ .Values.connections.projectSelector | quote }}
+            - name: CONNECTION_TYPES
+              value: {{ join "," .Values.connections.types | quote }}
+            - name: PROJECT_NAMESPACES
+              value: {{ join "," .Values.connections.namespaces | quote }}
+            - name: ACCESS_CACHE_SECONDS
+              value: {{ .Values.connections.accessCacheSeconds | quote }}
+            {{- else }}
+            {{- with $static.endpoint }}
+            - name: S3_ENDPOINT
+              value: {{ . | quote }}
+            {{- end }}
+            {{- if not $static.objectBucketClaim }}
+            - name: BUCKET_NAME
+              value: {{ $static.bucket | quote }}
+            - name: BUCKET_REGION
+              value: {{ $static.region | quote }}
+            - name: AWS_ACCESS_KEY_ID
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $static.existingSecret }}
+                  key: AWS_ACCESS_KEY_ID
+            - name: AWS_SECRET_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $static.existingSecret }}
+                  key: AWS_SECRET_ACCESS_KEY
+            {{- end }}
+            - name: STATIC_CONNECTION_NAME
+              value: {{ $static.name | quote }}
+            - name: STATIC_CONNECTION_DISPLAY_NAME
+              value: {{ $static.displayName | quote }}
+            {{- end }}
+            - name: DATA_DIR
+              value: /data
+            - name: IMPORT_RUNNER
+              value: {{ if include "kweights.webImports" . }}kweights{{ else }}local{{ end }}
+            - name: JOB_WORKERS
+              value: {{ .Values.imports.workers | quote }}
+            - name: STAGING_HEADROOM_MB
+              value: {{ .Values.imports.stagingHeadroomMB | quote }}
+            - name: MAX_LISTED_OBJECTS
+              value: {{ .Values.imports.maxListedObjects | quote }}
+            - name: HF_ENDPOINT
+              value: {{ .Values.imports.hfEndpoint | quote }}
+            {{- with $caBundle }}
+            - name: CA_BUNDLE
+              value: {{ . | quote }}
+            {{- end }}
+            - name: LOG_LEVEL
+              value: {{ .Values.logLevel | quote }}
+            - name: LOG_FORMAT
+              value: {{ .Values.logFormat | quote }}
+            {{- with .Values.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          {{- if and (eq .Values.connections.source "static") $static.objectBucketClaim }}
+          # The ObjectBucketClaim's ConfigMap (BUCKET_HOST, BUCKET_PORT, BUCKET_NAME, ...) and
+          # Secret (AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY) share its name.
+          envFrom:
+            - configMapRef:
+                name: {{ $static.objectBucketClaim }}
+            - secretRef:
+                name: {{ $static.objectBucketClaim }}
+          {{- end }}
+          # The probes use the management port: the web port may listen on 127.0.0.1 only.
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: metrics
+            periodSeconds: 20
+            timeoutSeconds: 8
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: metrics
+            periodSeconds: 10
+            timeoutSeconds: 16
+            failureThreshold: 3
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          securityContext:
+            {{- toYaml $restricted | nindent 12 }}
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: tmp
+              mountPath: /tmp
+            {{- if .Values.trustedCA.clusterBundle }}
+            - name: trusted-ca
+              mountPath: /etc/kweights/ca/trusted
+              readOnly: true
+            {{- end }}
+            {{- if .Values.trustedCA.serviceCA }}
+            - name: service-ca
+              mountPath: /etc/kweights/ca/service
+              readOnly: true
+            {{- end }}
+            {{- if .Values.trustedCA.configMap.name }}
+            - name: extra-ca
+              mountPath: /etc/kweights/ca/extra
+              readOnly: true
+            {{- end }}
+            {{- with .Values.extraVolumeMounts }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+        {{- if $oauthProxy }}
+        {{- with .Values.auth.openshift }}
+        - name: oauth-proxy
+          image: {{ include "kweights.imageRef" (dict "image" .image "tag" "") }}
+          imagePullPolicy: IfNotPresent
+          args:
+            - --provider=openshift
+            - --https-address=:8443
+            - --http-address=
+            - --upstream=http://127.0.0.1:8080
+            - --upstream-timeout=120s
+            - --openshift-service-account={{ include "kweights.serviceAccountName" $ }}
+            - --tls-cert=/etc/tls/private/tls.crt
+            - --tls-key=/etc/tls/private/tls.key
+            - --cookie-secret-file=/etc/oauth-proxy/cookie-secret
+            - --cookie-expire={{ .cookieExpire }}
+            - --cookie-secure=true
+            - --cookie-samesite=lax
+            # kweights reads the user's groups with the user's own token.
+            - --pass-access-token=true
+            - --skip-provider-button=true
+            {{- with .sar }}
+            - --openshift-sar={{ . }}
+            {{- end }}
+          ports:
+            - name: https
+              containerPort: 8443
+          livenessProbe:
+            httpGet:
+              path: /oauth/healthz
+              port: https
+              scheme: HTTPS
+            periodSeconds: 20
+          readinessProbe:
+            httpGet:
+              path: /oauth/healthz
+              port: https
+              scheme: HTTPS
+            periodSeconds: 10
+          resources:
+            {{- toYaml .resources | nindent 12 }}
+          securityContext:
+            {{- toYaml $restricted | nindent 12 }}
+          volumeMounts:
+            - name: proxy-tls
+              mountPath: /etc/tls/private
+              readOnly: true
+            - name: oauth-proxy
+              mountPath: /etc/oauth-proxy
+              readOnly: true
+            {{- if $.Values.trustedCA.clusterBundle }}
+            # oauth-proxy talks to the cluster's OAuth server, which may use a custom CA.
+            - name: trusted-ca
+              mountPath: /etc/pki/ca-trust/extracted/pem
+              readOnly: true
+            {{- end }}
+        {{- end }}
+        {{- end }}
+        {{- if include "kweights.proxySidecar" . }}
+        - {{- toYaml .Values.auth.proxy.sidecar.container | nindent 10 }}
+        {{- end }}
+      volumes:
+        - name: data
+          {{- if .Values.persistence.enabled }}
+          persistentVolumeClaim:
+            claimName: {{ default (printf "%s-data" $fullname) .Values.persistence.existingClaim }}
+          {{- else }}
+          emptyDir:
+            sizeLimit: {{ .Values.persistence.size }}
+          {{- end }}
+        - name: tmp
+          emptyDir:
+            sizeLimit: 1Gi
+        {{- if .Values.trustedCA.clusterBundle }}
+        # Waits until OpenShift has injected the bundle into the ConfigMap.
+        - name: trusted-ca
+          configMap:
+            name: {{ $fullname }}-trusted-ca
+            items:
+              - key: ca-bundle.crt
+                path: tls-ca-bundle.pem
+        {{- end }}
+        {{- if .Values.trustedCA.serviceCA }}
+        - name: service-ca
+          configMap:
+            name: {{ $fullname }}-service-ca
+            items:
+              - key: service-ca.crt
+                path: service-ca.crt
+        {{- end }}
+        {{- with .Values.trustedCA.configMap }}
+        {{- if .name }}
+        - name: extra-ca
+          configMap:
+            name: {{ .name }}
+            items:
+              - key: {{ .key }}
+                path: {{ .key }}
+        {{- end }}
+        {{- end }}
+        {{- if $oauthProxy }}
+        - name: proxy-tls
+          secret:
+            secretName: {{ $fullname }}-tls
+        - name: oauth-proxy
+          secret:
+            secretName: {{ $fullname }}-oauth-proxy
+        {{- end }}
+        {{- with .Values.extraVolumes }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}

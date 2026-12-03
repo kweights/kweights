@@ -1,0 +1,100 @@
+{{- if and .Values.rbac.create (eq .Values.connections.source "kubernetes") }}
+{{- $clusterName := include "kweights.clusterName" . }}
+{{- $sa := include "kweights.serviceAccountName" . }}
+# Find data science projects and ask the API server what each signed-in user may do.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ $clusterName }}
+  labels:
+    {{- include "kweights.labels" . | nindent 4 }}
+rules:
+  - apiGroups: [""]
+    resources: ["namespaces"]
+    verbs: ["get", "list"]
+  - apiGroups: ["authorization.k8s.io"]
+    resources: ["subjectaccessreviews"]
+    verbs: ["create"]
+  {{- if include "kweights.webImports" . }}
+  # The web page creates KWeights for users that RBAC allows to (create kweights), and
+  # lists them for the Activity page.
+  - apiGroups: ["kweights.github.io"]
+    resources: ["kweights"]
+    verbs: ["get", "list", "watch", "create", "patch", "delete"]
+  {{- end }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: {{ $clusterName }}
+  labels:
+    {{- include "kweights.labels" . | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: {{ $clusterName }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ $sa }}
+    namespace: {{ .Release.Namespace }}
+---
+# Read the S3 connection secrets. kweights only reads them for users whom RBAC allows
+# to read them too ("get secrets" in that project).
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ $clusterName }}-connections
+  labels:
+    {{- include "kweights.labels" . | nindent 4 }}
+rules:
+  - apiGroups: [""]
+    resources: ["secrets"]
+    {{- if include "kweights.webImports" . }}
+    # create, patch: a Hugging Face token typed in the page, in a Secret owned by the KWeight.
+    verbs: ["get", "list", "create", "patch"]
+    {{- else }}
+    verbs: ["get", "list"]
+    {{- end }}
+  {{- if include "kweights.webImports" . }}
+  # PVCs a user can choose as the target of an import.
+  - apiGroups: [""]
+    resources: ["persistentvolumeclaims"]
+    verbs: ["get", "list"]
+  {{- end }}
+{{- if .Values.connections.namespaces }}
+{{- range .Values.connections.namespaces }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ $clusterName }}-connections
+  namespace: {{ . }}
+  labels:
+    {{- include "kweights.labels" $ | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: {{ $clusterName }}-connections
+subjects:
+  - kind: ServiceAccount
+    name: {{ $sa }}
+    namespace: {{ $.Release.Namespace }}
+{{- end }}
+{{- else }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: {{ $clusterName }}-connections
+  labels:
+    {{- include "kweights.labels" . | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: {{ $clusterName }}-connections
+subjects:
+  - kind: ServiceAccount
+    name: {{ $sa }}
+    namespace: {{ .Release.Namespace }}
+{{- end }}
+{{- end }}

@@ -1,0 +1,22 @@
+# kweights operator image. Build from this folder:  podman build -t kweights-operator .
+# Base images are pinned by digest; update tag and digest together.
+
+FROM registry.access.redhat.com/ubi9/go-toolset:1.27.3-1795042432@sha256:51eef2836e5223c41577757c30544fbfb3f0710f3436b70b82d2195e35fcb743 AS build
+ENV GOTOOLCHAIN=local CGO_ENABLED=0 GOFLAGS=-mod=readonly
+WORKDIR /opt/app-root/src
+COPY --chown=1001:0 go.mod go.sum ./
+RUN go mod download
+COPY --chown=1001:0 api/ api/
+COPY --chown=1001:0 cmd/ cmd/
+COPY --chown=1001:0 internal/ internal/
+RUN go build -trimpath -ldflags="-s -w" -o /opt/app-root/kweights-operator ./cmd
+
+FROM registry.access.redhat.com/ubi9/ubi-micro:9.9-1794478307@sha256:dbd325b96bcd432dd42816d31412bdf1dc0fb973b79ed310344bc23c76c068db
+LABEL org.opencontainers.image.title="kweights-operator" \
+      org.opencontainers.image.description="Runs KWeight imports as Jobs" \
+      org.opencontainers.image.source="https://github.com/kweights/kweights" \
+      org.opencontainers.image.licenses="Apache-2.0"
+COPY --from=build /opt/app-root/kweights-operator /usr/local/bin/kweights-operator
+COPY LICENSE /licenses/LICENSE
+USER 65532:0
+ENTRYPOINT ["/usr/local/bin/kweights-operator"]

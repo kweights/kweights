@@ -1,0 +1,16 @@
+# Only what the Containerfile copies is needed.
+.git
+.github
+**/.venv
+**/node_modules
+**/__pycache__
+**/.pytest_cache
+**/.ruff_cache
+frontend/dist
+backend/tests
+backend/kweights/static
+website
+docs
+deploy
+**/.env
+**/*.db

@@ -1,0 +1,13 @@
+auth:
+  mode: oidc
+  oidc:
+    issuer: https://keycloak.example.com/realms/ai
+    clientId: kweights
+    existingSecret: kweights-oidc
+    usernamePrefix: "oidc:"
+route:
+  host: kweights.apps.example.com
+connections:
+  namespaces:
+    - team-a
+    - team-b

@@ -1,0 +1,15 @@
+# Operator and KWeights: the web page creates KWeights, limited to two projects, with a
+# staging PVC per import and a Hugging Face mirror.
+operator:
+  enabled: true
+  replicas: 2
+  importer:
+    stagingStorageClass: fast-ssd
+    stagingSize: 200Gi
+connections:
+  namespaces:
+    - team-a
+    - team-b
+imports:
+  hfEndpoint: https://hf-mirror.example.com
+logFormat: text
