@@ -6,11 +6,10 @@ description: What kweights is, what it does today, and what is planned.
 kweights loads Hugging Face models into Kubernetes and OpenShift AI, verified and ready to serve.
 
 > [!NOTE]
-> **Status: v0.2, no release yet**
+> **Status: v0.2.0, the first release**
 > kweights v0.2 is a web app, a Helm chart, the `KWeight` resource and its operator. The operator
-> and imports into S3 connections and PVCs were tested on OpenShift AI 3.5. There is no release
-> yet: the [installation guide](getting-started/installation.md) shows how to build the
-> images.
+> and imports into S3 connections and PVCs were tested on OpenShift AI 3.5. The
+> [installation guide](getting-started/installation.md) shows how to install it.
 
 ## The problem
 

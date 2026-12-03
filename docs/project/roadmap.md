@@ -3,7 +3,7 @@ title: Roadmap
 description: What is done, what comes next, and what is not planned.
 ---
 
-kweights v0.2 is done and tested on OpenShift AI 3.5. There is no release yet.
+kweights v0.2.0, the first release, is done and tested on OpenShift AI 3.5.
 
 ## Done
 

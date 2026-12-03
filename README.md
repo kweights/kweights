@@ -14,8 +14,9 @@
   <a href="https://github.com/kweights/kweights/pkgs/container/kweights"><img alt="Container image" src="https://img.shields.io/badge/image-ghcr.io%2Fkweights%2Fkweights-14233C"></a>
 </p>
 
-> **Status: first release (v0.2.0) coming soon.** The web app, the `KWeight` operator, S3 and PVC
-> targets were tested on OpenShift AI 3.5. Images are built by CI; the release is not tagged yet.
+> **Status: first release, [v0.2.0](https://github.com/kweights/kweights/releases/tag/v0.2.0).** The web
+> app, the `KWeight` operator, S3 and PVC targets were tested on OpenShift AI 3.5. Early software:
+> settings and the `v1alpha1` API may still change.
 
 ## Why
 
@@ -202,7 +203,7 @@ Report vulnerabilities privately as described in [SECURITY.md](SECURITY.md).
 
 ## Roadmap
 
-- First release (v0.2.0): published images and chart *(tested on OpenShift AI 3.5; release pending)*
+- First release (v0.2.0): published images and chart *(released 4 Dec 2026)*
 - `KWeight` resource and operator (`oc get kweights`): each import runs as a Job in its project,
   into an S3 connection or a PVC *(done, tested on OpenShift AI 3.5; turn it on with
   `operator.enabled=true`)*

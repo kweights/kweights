@@ -7,7 +7,9 @@ or the `KWeight` API (`v1alpha1`).
 
 ## [Unreleased]
 
-First release, planned as 0.2.0 (0.1 was the web app alone; 0.2 adds the operator). Tested on
+## [0.2.0] - 2026-12-04
+
+First release (0.1 was the web app alone; 0.2 adds the operator). Tested on
 OpenShift AI 3.5.3 (OpenShift 4.22): imports into an S3 connection and into a PVC, conflict
 detection, retry, `deletionPolicy: Delete`, OpenShift sign-in redirect.
 

@@ -24,8 +24,8 @@ The chart is in `deploy/helm/kweights` in the [main repository](https://github.c
 
 > [!NOTE]
 > CI publishes the images `ghcr.io/kweights/kweights` and `ghcr.io/kweights/kweights-operator`
-> with the tag `main` (and `sha-<commit>`). Releases will add a version tag; the first will be
-> v0.2.0. To use your own registry, build the images and push them there.
+> with the tag `main` (and `sha-<commit>`). Each release adds a version tag, such as `0.2.0`; the chart uses
+> the tag of its own version. To use your own registry, build the images and push them there.
 
 ```bash
 git clone https://github.com/kweights/kweights.git
