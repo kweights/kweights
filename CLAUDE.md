@@ -17,11 +17,11 @@ one Helm chart. License: Apache-2.0.
 | `frontend/src/` | React 19 + TypeScript + PatternFly 6, webpack; pages Import, Models, Activity |
 | `operator/` | Go operator: `api/v1alpha1` (KWeight), `internal/controller`, `cmd`; controller-runtime |
 | `deploy/helm/kweights/` | Helm chart; `files/` holds the generated CRD and operator role; `ci/` value sets |
-| `docs/` | User and admin docs; `docs/design/kweight-crd.md` is the CRD design |
+| `docs/` | User and admin docs, published on kweights.github.io/docs (see `docs/README.md`); `docs/design/` and `docs/development.md` are for contributors only |
 | `brand/` | Logo, icons, favicon, social preview; colours in `brand/README.md` |
 | `Containerfile`, `operator/Containerfile` | Images `ghcr.io/kweights/kweights` and `ghcr.io/kweights/kweights-operator` |
 
-`docs/architecture.md` explains how the parts fit together. `docs/development.md` has the setup.
+`docs/concepts/architecture.md` explains how the parts fit together. `docs/development.md` has the setup.
 
 ## Commands
 
@@ -69,6 +69,12 @@ and smoke-tests both images, and fails when `make generate` output is out of dat
 
 - **Names:** "kweights", always lowercase. Never "Red Hat" or "OpenShift" in the name or logo;
   "for OpenShift AI" as a description is fine. No third-party logos.
+- **Docs pages** (`docs/` except `design/` and `development.md`) are published on the website, which
+  copies them in at build time. Keep them readable on GitHub too: front matter with `title` and
+  `description`; links to other pages as relative `.md` paths (`../concepts/security.md`); notes
+  as GitHub alerts (`> [!NOTE]`, first line `> **Title**` optional). Files outside `docs/` are
+  linked with full `https://github.com/kweights/kweights/blob/main/...` URLs. A new page also needs
+  an entry in the website's sidebar: say so in the commit message.
 - **Docs style:** plain, short sentences; one idea per sentence; real file names and commands; no
   marketing tone.
 - **Dependencies:** pin exact versions, at least two weeks old. Base images and GitHub Actions are

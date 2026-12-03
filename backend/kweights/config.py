@@ -1,7 +1,7 @@
 """Runtime settings, read once from environment variables.
 
 The image is the same everywhere; the Helm chart (deploy/helm/kweights) turns its
-values into these variables. docs/configuration.md lists every one of them.
+values into these variables. docs/reference/configuration.md lists every one of them.
 """
 
 from __future__ import annotations

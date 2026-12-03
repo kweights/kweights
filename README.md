@@ -112,7 +112,7 @@ status holds the storage URI, the check result and the values for **Deploy model
 ## Quick start
 
 > CI publishes `ghcr.io/kweights/kweights:main`. While this repository is private, the image is private
-> too: see [docs/installation.md](docs/installation.md).
+> too: see [the installation guide](docs/getting-started/installation.md).
 
 ```bash
 git clone https://github.com/kweights/kweights.git
@@ -157,7 +157,7 @@ helm install kweights deploy/helm/kweights \
   -f proxy-values.yaml   # auth.mode=proxy, auth.proxy.userHeader, auth.proxy.groupsHeader, sidecar
 ```
 
-[docs/installation.md](docs/installation.md) has a complete `proxy-values.yaml`, the values
+[The installation guide](docs/getting-started/installation.md) has a complete `proxy-values.yaml`, the values
 table, and options: limit to some namespaces, one shared bucket, certificates, metrics.
 
 Then open the route: `oc get route kweights -n kweights`.
@@ -165,17 +165,21 @@ Then open the route: `oc get route kweights -n kweights`.
 ## Configuration
 
 Every setting is an environment variable that the Helm chart sets from its values.
-See [docs/configuration.md](docs/configuration.md).
+See [the configuration reference](docs/reference/configuration.md).
 
 ## Documentation
 
+The documentation is in [docs/](docs/README.md) and on the website,
+[kweights.github.io/docs](https://kweights.github.io/docs/), which is built from the same files.
+
 | Page | What |
 | --- | --- |
-| [installation.md](docs/installation.md) | Install with Helm, choices, upgrade |
-| [configuration.md](docs/configuration.md) | Every setting |
-| [authentication.md](docs/authentication.md) | Sign-in: OpenShift, Keycloak, Entra ID, Google, Okta, a proxy |
-| [architecture.md](docs/architecture.md) | How the parts work together |
-| [security.md](docs/security.md) | Permissions, secrets, web protections |
+| [Installation](docs/getting-started/installation.md) | Install with Helm, upgrade, uninstall |
+| [First import](docs/getting-started/first-import.md) | Import a model and deploy it |
+| [User guides](docs/user-guides/import.md) | Import, Models, Activity, Deploy model |
+| [Administration](docs/administration/authentication.md) | Sign-in, access, storage, operations |
+| [Concepts](docs/concepts/architecture.md) | Architecture, security, the `KWeight` resource |
+| [Reference](docs/reference/configuration.md) | Settings, Helm values, metrics |
 | [development.md](docs/development.md) | Build, run and test locally |
 | [design/kweight-crd.md](docs/design/kweight-crd.md) | The `KWeight` resource and the operator |
 | [CHANGELOG.md](CHANGELOG.md) | Changes per release |

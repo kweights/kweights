@@ -1,5 +1,5 @@
 # Default values for kweights.
-# Every value is described in docs/installation.md and docs/configuration.md.
+# Every value is described in docs/reference/helm-values.md and docs/reference/configuration.md.
 
 image:
   repository: ghcr.io/kweights/kweights
