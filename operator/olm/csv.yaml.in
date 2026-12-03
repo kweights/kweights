@@ -1,0 +1,285 @@
+apiVersion: operators.coreos.com/v1alpha1
+kind: ClusterServiceVersion
+metadata:
+  name: kweights.v@VERSION@
+  namespace: placeholder
+  annotations:
+    alm-examples: |-
+      [
+        {
+          "apiVersion": "kweights.github.io/v1alpha1",
+          "kind": "KWeightsApp",
+          "metadata": {"name": "kweights", "namespace": "kweights"},
+          "spec": {"adminGroups": []}
+        },
+        {
+          "apiVersion": "kweights.github.io/v1alpha1",
+          "kind": "KWeight",
+          "metadata": {"name": "qwen3"},
+          "spec": {
+            "source": {"huggingFace": {"repo": "Qwen/Qwen3-0.6B"}},
+            "target": {"s3": {"connection": "my-s3", "path": "qwen3-0.6b"}}
+          }
+        }
+      ]
+    capabilities: Basic Install
+    operatorframework.io/suggested-namespace: kweights
+    operatorframework.io/initialization-resource: |-
+      {
+        "apiVersion": "kweights.github.io/v1alpha1",
+        "kind": "KWeightsApp",
+        "metadata": {"name": "kweights", "namespace": "kweights"},
+        "spec": {"adminGroups": []}
+      }
+    categories: AI/Machine Learning
+    containerImage: @OPERATOR_IMAGE@
+    createdAt: "@CREATED@"
+    description: Load Hugging Face models into S3 connections and PVCs, verified and ready to serve.
+    repository: https://github.com/kweights/kweights
+    support: kweights
+    features.operators.openshift.io/disconnected: "false"
+    features.operators.openshift.io/fips-compliant: "false"
+    features.operators.openshift.io/proxy-aware: "true"
+    features.operators.openshift.io/tls-profiles: "false"
+    features.operators.openshift.io/token-auth-aws: "false"
+    features.operators.openshift.io/token-auth-azure: "false"
+    features.operators.openshift.io/token-auth-gcp: "false"
+    features.operators.openshift.io/cnf: "false"
+    features.operators.openshift.io/cni: "false"
+    features.operators.openshift.io/csi: "false"
+spec:
+  displayName: kweights
+  version: @VERSION@
+@REPLACES@  maturity: alpha
+  minKubeVersion: 1.31.0
+  provider:
+    name: kweights
+    url: https://kweights.github.io
+  maintainers:
+    - name: karimitanii
+      email: karimitani33@gmail.com
+  links:
+    - name: Website
+      url: https://kweights.github.io
+    - name: Documentation
+      url: https://kweights.github.io/docs/
+    - name: Source code
+      url: https://github.com/kweights/kweights
+  keywords: [huggingface, models, model-serving, s3, pvc, openshift-ai, kserve, mlops]
+  icon:
+    - base64data: @ICON@
+      mediatype: image/svg+xml
+  description: |
+    kweights copies a model from Hugging Face into the storage your model servers read from:
+    an S3 connection or a PVC of an OpenShift AI data science project. It picks the right files,
+    checks that the model is complete, and records where it came from.
+
+    The operator does two things:
+
+    * **Imports.** Each import is a `KWeight` resource in the project. The operator runs the
+      import as a Job in that project and reports the result in the status.
+    * **The web app.** A `KWeightsApp` installs the kweights web app (import page, model list,
+      activity) in its namespace, with the OpenShift login. Users sign in with their cluster
+      account and see the S3 connections and PVCs of the projects they may edit.
+
+    A `KWeight` for an S3 connection:
+
+    ```yaml
+    apiVersion: kweights.github.io/v1alpha1
+    kind: KWeight
+    metadata:
+      name: qwen3
+    spec:
+      source:
+        huggingFace:
+          repo: Qwen/Qwen3-0.6B
+      target:
+        s3:                  # or: pvc: {claimName: models, path: qwen3-0.6b}
+          connection: my-s3  # an S3 connection of the project
+          path: qwen3-0.6b
+    ```
+
+    `oc get kweights` shows the phase. When it is `Ready`, `status.deploy` holds the
+    connection (or PVC) and the path to choose in OpenShift AI's **Deploy model** form.
+
+    **What it does**
+
+    * Picks the files a model server needs: one weight format, one GGUF quantization, the
+      tokenizer and helper files.
+    * Checks the model: config, every shard of the index, safetensors and GGUF headers,
+      tokenizer files.
+    * Writes `.kweights.json` with the source repository, revision, who imported it and when.
+    * Marks a PVC target as model storage, so **Deploy model** offers it.
+    * Gated and private models: a token in a Secret of the project (`tokenSecretRef`).
+
+    **Install the web app**
+
+    After installing the operator, create a `KWeightsApp` in the namespace `kweights`:
+
+    ```yaml
+    apiVersion: kweights.github.io/v1alpha1
+    kind: KWeightsApp
+    metadata:
+      name: kweights
+      namespace: kweights
+    spec:
+      adminGroups: [ai-platform-admins]   # may see every import
+    ```
+
+    `oc get kwapp -n kweights` shows its URL when it is `Ready`. The spec takes the values of
+    the kweights Helm chart: sign-in with OpenID Connect or a trusted proxy, limiting kweights
+    to some projects, certificates and more. See the
+    [documentation](https://kweights.github.io/docs/).
+
+    **Who may import**
+
+    Anyone who may create `KWeight` resources in a project. OLM adds them to the `admin` and
+    `edit` roles, and read access to `view`. The web app checks the same rights for each user.
+
+    **Permissions**
+
+    To install the web app, the operator holds the rights it gives the web app: list
+    namespaces, read Secrets (the S3 connections) and PVCs in all projects, and ask the API
+    server what each user may do. The web app only shows a project's connections to users
+    who may read its Secrets.
+
+    **Settings**
+
+    Set environment variables in the Subscription (`spec.config.env`), for example
+    `KWEIGHTS_HF_ENDPOINT` (a Hugging Face mirror), `KWEIGHTS_STAGING_SIZE` (default `100Gi`) or
+    `KWEIGHTS_STAGING_STORAGE_CLASS`. The cluster-wide proxy is passed on to every import.
+
+    **Helm instead**
+
+    The same web app and operator can be installed with the Helm chart
+    `oci://ghcr.io/kweights/charts/kweights`. Do not install both.
+  installModes:
+    - type: OwnNamespace
+      supported: false
+    - type: SingleNamespace
+      supported: false
+    - type: MultiNamespace
+      supported: false
+    - type: AllNamespaces
+      supported: true
+  customresourcedefinitions:
+    owned:
+      - name: kweights.kweights.github.io
+        version: v1alpha1
+        kind: KWeight
+        displayName: KWeight
+        description: One Hugging Face model imported into an S3 connection or a PVC of the project.
+        resources:
+          - kind: Job
+            version: v1
+          - kind: Secret
+            version: v1
+          - kind: PersistentVolumeClaim
+            version: v1
+        statusDescriptors:
+          - path: phase
+            displayName: Phase
+            description: Pending, Downloading, Copying, Verifying, Ready, Failed, Suspended or Deleting.
+          - path: storageUri
+            displayName: Storage URI
+            description: Where the model is, for example s3://bucket/path or pvc://claim/path.
+      - name: kweightsapps.kweights.github.io
+        version: v1alpha1
+        kind: KWeightsApp
+        displayName: kweights web app
+        description: Installs the kweights web app in its namespace. The spec takes the values of the kweights Helm chart.
+        resources:
+          - kind: Deployment
+            version: v1
+          - kind: Service
+            version: v1
+          - kind: Route
+            version: v1
+          - kind: ServiceAccount
+            version: v1
+        statusDescriptors:
+          - path: phase
+            displayName: Phase
+            description: Installing, Ready, Failed or Deleting.
+          - path: url
+            displayName: URL
+            description: Where to open the web app.
+            x-descriptors:
+              - urn:alm:descriptor:org.w3:link
+  relatedImages:
+    - name: operator
+      image: @OPERATOR_IMAGE@
+    - name: importer
+      image: @IMPORTER_IMAGE@
+    - name: oauth-proxy
+      image: @OAUTH_PROXY_IMAGE@
+  install:
+    strategy: deployment
+    spec:
+      clusterPermissions:
+        - serviceAccountName: kweights-operator
+          rules:
+@RULES@
+      deployments:
+        - name: kweights-operator
+          label:
+            app.kubernetes.io/name: kweights-operator
+          spec:
+            replicas: 1
+            selector:
+              matchLabels:
+                app.kubernetes.io/name: kweights-operator
+            template:
+              metadata:
+                labels:
+                  app.kubernetes.io/name: kweights-operator
+                  app.kubernetes.io/component: operator
+              spec:
+                serviceAccountName: kweights-operator
+                enableServiceLinks: false
+                securityContext:
+                  runAsNonRoot: true
+                  seccompProfile:
+                    type: RuntimeDefault
+                containers:
+                  - name: operator
+                    image: @OPERATOR_IMAGE@
+                    args:
+                      - --metrics-bind-address=:8080
+                      - --health-probe-bind-address=:8081
+                    # Settings as environment variables, so the Subscription can change them.
+                    env:
+                      - name: KWEIGHTS_IMPORTER_IMAGE
+                        value: @IMPORTER_IMAGE@
+                      - name: KWEIGHTS_OPENSHIFT_CA
+                        value: "true"
+                      - name: KWEIGHTS_APP_CONTROLLER
+                        value: "true"
+                      - name: KWEIGHTS_ZAP_ENCODER
+                        value: json
+                    ports:
+                      - name: metrics
+                        containerPort: 8080
+                      - name: probes
+                        containerPort: 8081
+                    livenessProbe:
+                      httpGet:
+                        path: /healthz
+                        port: probes
+                      periodSeconds: 20
+                    readinessProbe:
+                      httpGet:
+                        path: /readyz
+                        port: probes
+                      periodSeconds: 10
+                    resources:
+                      requests:
+                        cpu: 50m
+                        memory: 64Mi
+                      limits:
+                        memory: 512Mi
+                    securityContext:
+                      allowPrivilegeEscalation: false
+                      readOnlyRootFilesystem: true
+                      capabilities:
+                        drop: ["ALL"]

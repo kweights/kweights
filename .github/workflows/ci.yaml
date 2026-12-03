@@ -146,6 +146,51 @@ jobs:
             podman push "$IMAGE:$tag"
           done
 
+  bundle:
+    name: OLM bundle
+    runs-on: ubuntu-24.04
+    needs: [operator]
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/kweights/kweights-operator-bundle
+      SDK_VERSION: v1.42.3
+      SDK_SHA256: 887a3bb0d63ccc4ca47a522d0c8ffac56d9d5246f6a2bd886b4ed23eb2e2672f
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install operator-sdk
+        run: |
+          curl -sSLo operator-sdk "https://github.com/operator-framework/operator-sdk/releases/download/$SDK_VERSION/operator-sdk_linux_amd64"
+          echo "$SDK_SHA256  operator-sdk" | sha256sum -c -
+          chmod +x operator-sdk && sudo mv operator-sdk /usr/local/bin/
+      - name: Generate
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          if [ "$REF_TYPE" = tag ]; then version="${REF_NAME#v}"; else version=$(awk '/^version:/ {print $2}' deploy/helm/kweights/Chart.yaml); fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          cd operator && python3 hack/bundle.py "$version"
+      - name: Validate
+        run: |
+          cd operator
+          operator-sdk bundle validate "bundle/$VERSION"
+          operator-sdk bundle validate "bundle/$VERSION" --select-optional suite=operatorframework
+      - name: Push the bundle image (releases only)
+        if: github.ref_type == 'tag'
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ACTOR: ${{ github.actor }}
+        run: |
+          echo "$TOKEN" | podman login ghcr.io --username "$ACTOR" --password-stdin
+          podman build -f bundle.Dockerfile -t "$IMAGE:$VERSION" "operator/bundle/$VERSION"
+          podman push "$IMAGE:$VERSION"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bundle
+          path: operator/bundle/
+
   image:
     name: Container image
     runs-on: ubuntu-24.04
@@ -218,7 +263,7 @@ jobs:
     name: Release (chart and GitHub release)
     if: github.ref_type == 'tag'
     runs-on: ubuntu-24.04
-    needs: [chart, image, operator-image]
+    needs: [chart, image, operator-image, bundle]
     permissions:
       contents: write
       packages: write

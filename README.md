@@ -61,7 +61,7 @@ flowchart LR
 
 ### From the command line
 
-With the operator (`operator.enabled=true`), every import is a `KWeight` resource. The web app
+With the operator (on by default), every import is a `KWeight` resource. The web app
 creates them; you can also apply them with `oc` or `kubectl`, or from GitOps:
 
 ```yaml
@@ -112,13 +112,30 @@ status holds the storage URI, the check result and the values for **Deploy model
 
 ## Quick start
 
-The chart and the images are on ghcr.io. Add `--set operator.enabled=true` for the `KWeight`
-operator and PVC targets. [The installation guide](docs/getting-started/installation.md) has all options.
+Install from OperatorHub (OpenShift), or with the Helm chart. Both give the web app and the
+`KWeight` operator. [The installation guide](docs/getting-started/installation.md) has all options.
+
+**OperatorHub:** search for **kweights** in the console and install it into the namespace
+`kweights`. Then create the web app:
+
+```bash
+oc apply -f - <<'EOF'
+apiVersion: kweights.github.io/v1alpha1
+kind: KWeightsApp
+metadata:
+  name: kweights
+  namespace: kweights
+spec: {}
+EOF
+oc get kwapp -n kweights   # PHASE Ready, and the URL
+```
+
+**Helm:** the chart and the images are on ghcr.io.
 
 **OpenShift login** (default; users sign in with the cluster's own login page):
 
 ```bash
-helm install kweights oci://ghcr.io/kweights/charts/kweights --version 0.2.0 \
+helm install kweights oci://ghcr.io/kweights/charts/kweights --version 0.3.0 \
   --namespace kweights --create-namespace \
   --set auth.mode=openshift \
   --set adminGroups='{ai-platform-admins}'
@@ -132,7 +149,7 @@ oc create secret generic kweights-oidc -n kweights \
   --from-literal=OIDC_CLIENT_SECRET='<client secret>' \
   --from-literal=SESSION_SECRET="$(openssl rand -base64 48)"
 
-helm install kweights oci://ghcr.io/kweights/charts/kweights --version 0.2.0 \
+helm install kweights oci://ghcr.io/kweights/charts/kweights --version 0.3.0 \
   --namespace kweights \
   --set auth.mode=oidc \
   --set auth.oidc.issuer=https://keycloak.example.com/realms/ai \
@@ -148,7 +165,7 @@ headers, so only the proxy may reach it. Run the proxy as a sidecar, or name it 
 `auth.proxy.allowedFrom`. The chart refuses an install that does neither.
 
 ```bash
-helm install kweights oci://ghcr.io/kweights/charts/kweights --version 0.2.0 \
+helm install kweights oci://ghcr.io/kweights/charts/kweights --version 0.3.0 \
   --namespace kweights --create-namespace \
   -f proxy-values.yaml   # auth.mode=proxy, auth.proxy.userHeader, auth.proxy.groupsHeader, sidecar
 ```
@@ -200,9 +217,9 @@ Report vulnerabilities privately as described in [SECURITY.md](SECURITY.md).
 
 - First release (v0.2.0): published images and chart *(released 4 Dec 2026)*
 - `KWeight` resource and operator (`oc get kweights`): each import runs as a Job in its project,
-  into an S3 connection or a PVC *(done, tested on OpenShift AI 3.5; turn it on with
-  `operator.enabled=true`)*
-- Operator on OperatorHub (OLM)
+  into an S3 connection or a PVC *(done in v0.2, tested on OpenShift AI 3.5)*
+- v0.3: the operator on OperatorHub (community catalog); it installs the web app from a
+  `KWeightsApp`. The operator is on by default in the chart.
 - Register imported models in the OpenShift AI **Model Registry** (its own tools can then package them as an OCI ModelCar)
 
 ## Related projects

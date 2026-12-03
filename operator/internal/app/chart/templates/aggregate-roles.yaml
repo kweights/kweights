@@ -1,0 +1,29 @@
+{{- if and .Values.operator.enabled .Values.operator.aggregateRoles .Values.rbac.create (not .Values.operator.external) }}
+{{- $clusterName := include "kweights.clusterName" . }}
+# Project editors and admins may create, change and delete KWeights. Creating one lets its
+# Job use the project's connections and token Secrets, which these roles can read anyway.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ $clusterName }}-kweights-edit
+  labels:
+    {{- include "kweights.labels" . | nindent 4 }}
+    rbac.authorization.k8s.io/aggregate-to-admin: "true"
+    rbac.authorization.k8s.io/aggregate-to-edit: "true"
+rules:
+  - apiGroups: ["kweights.github.io"]
+    resources: ["kweights"]
+    verbs: ["create", "delete", "deletecollection", "get", "list", "patch", "update", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ $clusterName }}-kweights-view
+  labels:
+    {{- include "kweights.labels" . | nindent 4 }}
+    rbac.authorization.k8s.io/aggregate-to-view: "true"
+rules:
+  - apiGroups: ["kweights.github.io"]
+    resources: ["kweights", "kweights/status"]
+    verbs: ["get", "list", "watch"]
+{{- end }}

@@ -14,9 +14,10 @@ kweights has three parts. They ship in two images.
 The web app is a Python (FastAPI) service that also serves the web UI (React, TypeScript and
 PatternFly). In `openshift` mode an oauth-proxy sidecar runs next to it.
 
-The operator is optional (`operator.enabled` in the chart). Without it, the web app runs
-imports in its own pod, into S3 connections. With it, each import is a Job in its project, into
-an S3 connection or a PVC.
+The operator comes with every install: from OperatorHub, where it also installs the web app
+from a [KWeightsApp](kweightsapp-resource.md), or from the Helm chart. With it, each import is a
+Job in its project, into an S3 connection or a PVC. The chart can leave it out
+(`operator.enabled=false`): the web app then runs imports in its own pod, into S3 connections.
 
 ## Without the operator
 

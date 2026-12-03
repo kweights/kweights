@@ -1,0 +1,182 @@
+{{- if and .Values.operator.enabled (not .Values.operator.external) }}
+{{- $name := include "kweights.operatorName" . }}
+{{- $clusterName := printf "%s-operator" (include "kweights.clusterName" .) | trunc 63 | trimSuffix "-" }}
+{{- $op := .Values.operator }}
+{{- $importerImage := $op.importer.image }}
+{{- if not $importerImage.repository }}
+{{- $importerImage = .Values.image }}
+{{- end }}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "kweights.operatorLabels" . | nindent 4 }}
+{{- if .Values.rbac.create }}
+---
+# Generated from the operator's +kubebuilder:rbac markers (operator/config/rbac/role.yaml).
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ $clusterName }}
+  labels:
+    {{- include "kweights.operatorLabels" . | nindent 4 }}
+rules:
+  {{- (.Files.Get "files/operator-role.yaml" | fromYaml).rules | toYaml | nindent 2 }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: {{ $clusterName }}
+  labels:
+    {{- include "kweights.operatorLabels" . | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: {{ $clusterName }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ $name }}
+    namespace: {{ .Release.Namespace }}
+{{- end }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "kweights.operatorLabels" . | nindent 4 }}
+spec:
+  replicas: {{ $op.replicas }}
+  selector:
+    matchLabels:
+      {{- include "kweights.operatorSelectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "kweights.operatorSelectorLabels" . | nindent 8 }}
+    spec:
+      serviceAccountName: {{ $name }}
+      enableServiceLinks: false
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      {{- with .Values.priorityClassName }}
+      priorityClassName: {{ . }}
+      {{- end }}
+      containers:
+        - name: operator
+          image: {{ include "kweights.imageRef" (dict "image" $op.image "tag" .Chart.AppVersion) }}
+          imagePullPolicy: {{ $op.image.pullPolicy }}
+          args:
+            - --importer-image={{ include "kweights.imageRef" (dict "image" $importerImage "tag" .Chart.AppVersion) }}
+            - --importer-pull-policy={{ .Values.image.pullPolicy }}
+            - --staging-size={{ $op.importer.stagingSize }}
+            {{- with $op.importer.stagingStorageClass }}
+            - --staging-storage-class={{ . }}
+            {{- end }}
+            {{- if ne .Values.imports.hfEndpoint "https://huggingface.co" }}
+            - --hf-endpoint={{ .Values.imports.hfEndpoint }}
+            {{- end }}
+            - --openshift-ca={{ $op.openshiftCA }}
+            - --backoff-limit={{ $op.importer.backoffLimit }}
+            {{- with $op.importer.resources }}
+            {{- with .requests }}
+            {{- with .cpu }}
+            - --importer-cpu-request={{ . }}
+            {{- end }}
+            {{- with .memory }}
+            - --importer-memory-request={{ . }}
+            {{- end }}
+            {{- end }}
+            {{- with .limits }}
+            {{- with .cpu }}
+            - --importer-cpu-limit={{ . }}
+            {{- end }}
+            {{- with .memory }}
+            - --importer-memory-limit={{ . }}
+            {{- end }}
+            {{- end }}
+            {{- end }}
+            - --leader-elect={{ gt (int $op.replicas) 1 }}
+            - --metrics-bind-address=:8080
+            - --health-probe-bind-address=:8081
+            - --zap-encoder={{ if eq .Values.logFormat "text" }}console{{ else }}json{{ end }}
+          {{- $proxy := list "HTTP_PROXY" "HTTPS_PROXY" "NO_PROXY" "http_proxy" "https_proxy" "no_proxy" }}
+          {{- $proxyEnv := list }}
+          {{- range .Values.extraEnv }}
+          {{- if has .name $proxy }}{{ $proxyEnv = append $proxyEnv . }}{{ end }}
+          {{- end }}
+          {{- with $proxyEnv }}
+          # The proxy variables of extraEnv; the operator passes them on to each importer.
+          env:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          ports:
+            - name: metrics
+              containerPort: 8080
+            - name: probes
+              containerPort: 8081
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: probes
+            periodSeconds: 20
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: probes
+            periodSeconds: 10
+          resources:
+            {{- toYaml $op.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+{{- if .Values.networkPolicy.enabled }}
+---
+# The operator serves only metrics. Health probes are not subject to NetworkPolicy.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "kweights.operatorLabels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "kweights.operatorSelectorLabels" . | nindent 6 }}
+  policyTypes:
+    - Ingress
+  ingress:
+    - ports:
+        - port: 8080
+          protocol: TCP
+      from:
+        {{- if .Values.networkPolicy.metricsFrom }}
+        {{- toYaml .Values.networkPolicy.metricsFrom | nindent 8 }}
+        {{- else }}
+        - namespaceSelector:
+            matchExpressions:
+              - key: kubernetes.io/metadata.name
+                operator: In
+                values:
+                  - openshift-monitoring
+                  - openshift-user-workload-monitoring
+        {{- end }}
+{{- end }}
+{{- end }}

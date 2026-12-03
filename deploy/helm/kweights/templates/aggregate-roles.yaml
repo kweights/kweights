@@ -1,4 +1,4 @@
-{{- if and .Values.operator.enabled .Values.operator.aggregateRoles .Values.rbac.create }}
+{{- if and .Values.operator.enabled .Values.operator.aggregateRoles .Values.rbac.create (not .Values.operator.external) }}
 {{- $clusterName := include "kweights.clusterName" . }}
 # Project editors and admins may create, change and delete KWeights. Creating one lets its
 # Job use the project's connections and token Secrets, which these roles can read anyway.

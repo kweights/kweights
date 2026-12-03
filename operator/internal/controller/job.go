@@ -90,6 +90,7 @@ func (r *KWeightReconciler) importerEnv(kw *kwv1.KWeight, action string) []corev
 			corev1.EnvVar{Name: "TARGET_PATH", Value: string(t.Path)},
 			corev1.EnvVar{Name: "TARGET_ROOT", Value: targetMount})
 	}
+	env = append(env, r.Config.ProxyEnv...)
 	if r.Config.OpenShiftCA {
 		env = append(env, corev1.EnvVar{Name: "CA_BUNDLE", Value: strings.Join([]string{
 			systemCABundle, caMount + "/trusted/ca-bundle.crt", caMount + "/service/service-ca.crt"}, ",")})

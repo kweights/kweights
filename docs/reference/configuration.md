@@ -108,3 +108,29 @@ The staging volume must hold the largest single file of each running import, not
 
 See [operations](../administration/operations.md#probes) and the
 [metrics reference](metrics.md).
+
+## Operator
+
+The operator takes command-line flags. Every flag can also come from an environment variable:
+`KWEIGHTS_` and the flag name in capitals, with `_` for `-`. A flag on the command line wins.
+The Helm chart sets flags from its `operator.*` values. An operator from OperatorHub is set
+with environment variables in its Subscription (`spec.config.env`).
+
+| Flag                        | Environment variable                | Default                     | Meaning                                                                    |
+| --------------------------- | ----------------------------------- | --------------------------- | -------------------------------------------------------------------------- |
+| `--importer-image`          | `KWEIGHTS_IMPORTER_IMAGE`           | required                    | Image that runs the imports (the kweights image)                           |
+| `--importer-pull-policy`    | `KWEIGHTS_IMPORTER_PULL_POLICY`     | `IfNotPresent`              | Pull policy of the importer                                                |
+| `--hf-endpoint`             | `KWEIGHTS_HF_ENDPOINT`              | `https://huggingface.co`    | Hugging Face Hub URL or mirror                                             |
+| `--staging-size`            | `KWEIGHTS_STAGING_SIZE`             | `100Gi`                     | Staging volume of S3 imports; holds the largest file                       |
+| `--staging-storage-class`   | `KWEIGHTS_STAGING_STORAGE_CLASS`    | empty (emptyDir)            | Storage class for a staging PVC per import                                 |
+| `--openshift-ca`            | `KWEIGHTS_OPENSHIFT_CA`             | `false` (OperatorHub: true) | Trust OpenShift's cluster CA bundle and service CA in importers            |
+| `--importer-cpu-request`    | `KWEIGHTS_IMPORTER_CPU_REQUEST`     | `250m`                      | CPU request of the importer                                                |
+| `--importer-memory-request` | `KWEIGHTS_IMPORTER_MEMORY_REQUEST`  | `512Mi`                     | Memory request of the importer                                             |
+| `--importer-cpu-limit`      | `KWEIGHTS_IMPORTER_CPU_LIMIT`       | none                        | CPU limit of the importer                                                  |
+| `--importer-memory-limit`   | `KWEIGHTS_IMPORTER_MEMORY_LIMIT`    | `2Gi`                       | Memory limit of the importer                                               |
+| `--backoff-limit`           | `KWEIGHTS_BACKOFF_LIMIT`            | `3`                         | Retries of a crashed or evicted importer pod                               |
+| `--app-controller`          | `KWEIGHTS_APP_CONTROLLER`           | `false` (OperatorHub: true) | Install the web app of each [KWeightsApp](../concepts/kweightsapp-resource.md) |
+| `--leader-elect`            | `KWEIGHTS_LEADER_ELECT`             | `false`                     | Leader election, for more than one replica                                 |
+
+The operator passes its own `HTTP_PROXY`, `HTTPS_PROXY` and `NO_PROXY` on to every importer.
+OLM sets them on clusters with a cluster-wide proxy; the Helm chart takes them from `extraEnv`.

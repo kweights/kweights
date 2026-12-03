@@ -7,6 +7,24 @@ or the `KWeight` API (`v1alpha1`).
 
 ## [Unreleased]
 
+### Operator
+
+- OperatorHub: an OLM bundle for the community catalog (`ghcr.io/kweights/kweights-operator-bundle`,
+  channel `alpha`, OpenShift 4.18 and later). `make bundle VERSION=` builds it; CI validates it
+  with `operator-sdk bundle validate`.
+- New `KWeightsApp` resource (short name `kwapp`): the operator installs the web app from it.
+  The spec takes the Helm chart's values. Status shows the phase, the URL and the version.
+  On with `--app-controller`, which the OperatorHub install sets.
+- Every operator flag can also be set with an environment variable `KWEIGHTS_<FLAG>`.
+- The operator passes `HTTP_PROXY`, `HTTPS_PROXY` and `NO_PROXY` on to import Jobs.
+
+### Chart
+
+- `operator.enabled` is now `true` by default. An upgrade from 0.2 turns the operator on;
+  set `operator.enabled=false` to keep the old behaviour.
+- New `operator.external`: install only the web app, for an operator installed elsewhere.
+- Proxy variables in `extraEnv` reach the operator too.
+
 ## [0.2.0] - 2026-12-04
 
 First release (0.1 was the web app alone; 0.2 adds the operator). Tested on

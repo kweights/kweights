@@ -27,6 +27,23 @@ type Config struct {
 	Resources corev1.ResourceRequirements
 	// BackoffLimit is how often a failed importer pod is retried (crashes, evictions).
 	BackoffLimit int32
+	// ProxyEnv is passed to every importer: the operator's own HTTP_PROXY, HTTPS_PROXY and
+	// NO_PROXY (OLM sets them on clusters with a cluster-wide proxy; Helm from extraEnv).
+	ProxyEnv []corev1.EnvVar
+}
+
+// ProxyVarNames are the environment variables that ProxyEnvFrom copies.
+var ProxyVarNames = []string{"HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "no_proxy"}
+
+// ProxyEnvFrom returns the proxy variables that lookup finds, in a fixed order.
+func ProxyEnvFrom(lookup func(string) (string, bool)) []corev1.EnvVar {
+	var env []corev1.EnvVar
+	for _, name := range ProxyVarNames {
+		if v, ok := lookup(name); ok && v != "" {
+			env = append(env, corev1.EnvVar{Name: name, Value: v})
+		}
+	}
+	return env
 }
 
 // Names of objects the operator creates in each namespace that runs imports.

@@ -6,6 +6,8 @@ Sign-in: {{ .Values.auth.mode }}
 {{- end }}
 Storage: {{ if eq .Values.connections.source "kubernetes" }}S3 connections of OpenShift AI projects{{ if .Values.connections.namespaces }} in {{ join ", " .Values.connections.namespaces }}{{ end }}{{ else }}one bucket ({{ .Values.connections.static.displayName }}){{ end }}
 
+Operator: {{ if not .Values.operator.enabled }}off (the web app runs imports itself, S3 only){{ else if .Values.operator.external }}installed elsewhere (for example OperatorHub); this release installs only the web app{{ else }}on: imports are KWeights, see them with `oc get kweights -A`{{ end }}
+
 {{- if include "kweights.externalProxy" . }}
 
 No Route was created: users reach kweights through your proxy, which must forward to

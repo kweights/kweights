@@ -563,3 +563,20 @@ func TestRetryAnnotationStartsAFailedImportAgain(t *testing.T) {
 		t.Fatalf("phase %q", p)
 	}
 }
+
+func TestProxyVariablesReachTheImporter(t *testing.T) {
+	env := map[string]string{"HTTPS_PROXY": "http://proxy:3128", "NO_PROXY": ".svc", "HTTP_PROXY": ""}
+	proxy := ProxyEnvFrom(func(k string) (string, bool) { v, ok := env[k]; return v, ok })
+	if len(proxy) != 2 || proxy[0].Name != "HTTPS_PROXY" || proxy[1].Name != "NO_PROXY" {
+		t.Fatalf("proxy env = %v", proxy)
+	}
+	r := newReconciler(t)
+	r.Config.ProxyEnv = proxy
+	got := map[string]string{}
+	for _, e := range r.importerEnv(s3KWeight("kw", "m"), actionImport) {
+		got[e.Name] = e.Value
+	}
+	if got["HTTPS_PROXY"] != "http://proxy:3128" || got["NO_PROXY"] != ".svc" {
+		t.Fatalf("importer env lacks the proxy: %v", got)
+	}
+}

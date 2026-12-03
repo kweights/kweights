@@ -15,8 +15,8 @@ user's name and groups:
 | May the user `get` `secrets` in the namespace?                                       | See the project and its S3 connections, import, check models |
 | May the user `create` `rolebindings` (`rbac.authorization.k8s.io`) in the namespace? | Also delete models                                           |
 
-With the operator (`operator.enabled=true`), an import is a KWeight. kweights then also asks:
-may the user `create` `kweights` in the namespace? The chart adds that right to the `edit` and
+With the operator (the default since v0.3), an import is a KWeight. kweights then also asks:
+may the user `create` `kweights` in the namespace? The chart (or the operator from OperatorHub) adds that right to the `edit` and
 `admin` roles, and read access to `view`. This covers imports into S3 connections and PVCs.
 
 In OpenShift AI terms: the `edit` role may import, the `admin` role may also delete.
@@ -36,7 +36,7 @@ Members of `adminGroups` see and manage every user's import jobs on the Activity
 They get **no** extra access to projects: project access always comes from RBAC.
 
 ```bash
-helm upgrade kweights oci://ghcr.io/kweights/charts/kweights --version 0.2.0 -n kweights --reuse-values \
+helm upgrade kweights oci://ghcr.io/kweights/charts/kweights --version 0.3.0 -n kweights --reuse-values \
   --set adminGroups='{ai-platform-admins}'
 ```
 

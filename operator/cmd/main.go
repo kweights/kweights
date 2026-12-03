@@ -5,11 +5,13 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"strings"
 
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
 	"k8s.io/apimachinery/pkg/runtime"
 	utilruntime "k8s.io/apimachinery/pkg/util/runtime"
+	"k8s.io/client-go/dynamic"
 	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/healthz"
@@ -17,6 +19,7 @@ import (
 	metricsserver "sigs.k8s.io/controller-runtime/pkg/metrics/server"
 
 	kwv1 "github.com/kweights/kweights/operator/api/v1alpha1"
+	"github.com/kweights/kweights/operator/internal/app"
 	"github.com/kweights/kweights/operator/internal/controller"
 )
 
@@ -31,6 +34,7 @@ func main() {
 		pullPolicy, stagingSize                  string
 		cpuRequest, memRequest, cpuLimit, memLim string
 		backoff                                  int
+		appController                            bool
 	)
 	flag.StringVar(&metricsAddr, "metrics-bind-address", ":8080", "Address of the metrics endpoint (0 turns it off).")
 	flag.StringVar(&probeAddr, "health-probe-bind-address", ":8081", "Address of /healthz and /readyz.")
@@ -46,8 +50,16 @@ func main() {
 	flag.StringVar(&cpuLimit, "importer-cpu-limit", "", "CPU limit of the importer (default none).")
 	flag.StringVar(&memLim, "importer-memory-limit", "2Gi", "Memory limit of the importer.")
 	flag.IntVar(&backoff, "backoff-limit", 3, "Retries of a crashed or evicted importer pod.")
+	flag.BoolVar(&appController, "app-controller", false, "Also install the web app of each KWeightsApp (OperatorHub installs).")
 	opts := zap.Options{}
 	opts.BindFlags(flag.CommandLine)
+	// Every flag can also come from an environment variable: --staging-size from
+	// KWEIGHTS_STAGING_SIZE, and so on. OperatorHub installs can only set environment
+	// variables (Subscription spec.config.env). A flag on the command line wins.
+	if err := flagsFromEnv(flag.CommandLine, os.LookupEnv); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(2)
+	}
 	flag.Parse()
 	ctrl.SetLogger(zap.New(zap.UseFlagOptions(&opts)))
 	setupLog := ctrl.Log.WithName("setup")
@@ -60,6 +72,7 @@ func main() {
 		fail(fmt.Errorf("--importer-image is required"), "invalid flags")
 	}
 	cfg.ImporterPullPolicy = corev1.PullPolicy(pullPolicy)
+	cfg.ProxyEnv = controller.ProxyEnvFrom(os.LookupEnv)
 	cfg.BackoffLimit = int32(backoff)
 	var err error
 	if cfg.StagingSize, err = resource.ParseQuantity(stagingSize); err != nil {
@@ -89,13 +102,27 @@ func main() {
 	if err := r.SetupWithManager(mgr); err != nil {
 		fail(err, "cannot set up the controller")
 	}
+	if appController {
+		ch, err := app.LoadChart()
+		if err != nil {
+			fail(err, "cannot load the web app chart")
+		}
+		ar := &app.Reconciler{Client: mgr.GetClient(), Scheme: mgr.GetScheme(), Chart: ch, Config: app.Config{
+			WebImage: app.ParseImage(cfg.ImporterImage),
+			Version:  ch.Metadata.AppVersion,
+			Lookups:  app.Lookups{Dynamic: dynamic.NewForConfigOrDie(mgr.GetConfig()), Mapper: mgr.GetRESTMapper()},
+		}}
+		if err := ar.SetupWithManager(mgr); err != nil {
+			fail(err, "cannot set up the KWeightsApp controller")
+		}
+	}
 	if err := mgr.AddHealthzCheck("healthz", healthz.Ping); err != nil {
 		fail(err, "cannot add the health check")
 	}
 	if err := mgr.AddReadyzCheck("readyz", healthz.Ping); err != nil {
 		fail(err, "cannot add the ready check")
 	}
-	setupLog.Info("starting", "importerImage", cfg.ImporterImage)
+	setupLog.Info("starting", "importerImage", cfg.ImporterImage, "appController", appController)
 	if err := mgr.Start(ctrl.SetupSignalHandler()); err != nil {
 		fail(err, "the manager stopped")
 	}
@@ -121,4 +148,22 @@ func resources(cpuReq, memReq, cpuLim, memLim string) (corev1.ResourceRequiremen
 		v.list[v.name] = q
 	}
 	return out, nil
+}
+
+// envName is the environment variable of a flag: importer-image -> KWEIGHTS_IMPORTER_IMAGE.
+func envName(flagName string) string {
+	return "KWEIGHTS_" + strings.ToUpper(strings.ReplaceAll(flagName, "-", "_"))
+}
+
+// flagsFromEnv sets each flag that has an environment variable as its default value.
+func flagsFromEnv(fs *flag.FlagSet, lookup func(string) (string, bool)) error {
+	var err error
+	fs.VisitAll(func(f *flag.Flag) {
+		if v, ok := lookup(envName(f.Name)); ok && err == nil {
+			if e := fs.Set(f.Name, v); e != nil {
+				err = fmt.Errorf("%s: %w", envName(f.Name), e)
+			}
+		}
+	})
+	return err
 }

@@ -42,6 +42,13 @@ Operator (`operator/config/rbac/role.yaml`, generated from the code):
 - `serviceaccounts`, `configmaps`, `roles`, `rolebindings`: create. In each project that runs an
   import, it creates `kweights-importer`, which may only get and patch `kweights/status`.
 
+Operator from OperatorHub: also the rights to install the web app from a
+[KWeightsApp](kweightsapp-resource.md) (`operator/config/rbac/app/role.yaml`). Kubernetes lets
+an operator grant only rights it holds, so these include the web app's own rights above, and
+create, change and delete for the web app's objects: Deployments, Services, Routes, Ingresses,
+NetworkPolicies, ServiceMonitors, ServiceAccounts, ConfigMaps, Secrets, PVCs, ClusterRoles,
+ClusterRoleBindings and RoleBindings. The operator installed by the Helm chart does not get them.
+
 Import Jobs run with the `restricted` security context: non-root, read-only root file system,
 no capabilities, seccomp `RuntimeDefault`.
 

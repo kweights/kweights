@@ -6,7 +6,7 @@ kweights copies a model from Hugging Face into an S3 connection or a PVC of an O
 science project. It picks the right files, checks that the model is complete, records where it came
 from, and shows what to choose in the dashboard's "Deploy model" dialog. It is a multi-user cluster
 service: a web app (FastAPI + React), a `KWeight` custom resource and a Go operator, installed with
-one Helm chart. License: Apache-2.0.
+one Helm chart or from OperatorHub (the operator then installs the web app from a `KWeightsApp`). License: Apache-2.0.
 
 ## Layout
 
@@ -15,7 +15,9 @@ one Helm chart. License: Apache-2.0.
 | `backend/kweights/` | FastAPI app, import pipeline, importer command (`python -m kweights.importer`) |
 | `backend/tests/` | pytest; `conftest.py` has `FakeKube` (projects, connections, PVCs, RBAC grants) and moto S3 |
 | `frontend/src/` | React 19 + TypeScript + PatternFly 6, webpack; pages Import, Models, Activity |
-| `operator/` | Go operator: `api/v1alpha1` (KWeight), `internal/controller`, `cmd`; controller-runtime |
+| `operator/` | Go operator: `api/v1alpha1` (KWeight, KWeightsApp), `internal/controller` (imports), `internal/app` (web app from the embedded chart), `cmd`; controller-runtime |
+| `operator/internal/app/chart/` | Copy of the Helm chart, made by `make generate`: never edit it, edit `deploy/helm/kweights` |
+| `operator/olm/`, `operator/hack/bundle.py` | OLM bundle template and generator: `make bundle VERSION=0.3.0` writes `operator/bundle/` (git-ignored) |
 | `deploy/helm/kweights/` | Helm chart; `files/` holds the generated CRD and operator role; `ci/` value sets |
 | `docs/` | User and admin docs, published on kweights.github.io/docs (see `docs/README.md`); `docs/design/` and `docs/development.md` are for contributors only |
 | `brand/` | Logo, icons, favicon, social preview; colours in `brand/README.md` |
@@ -28,7 +30,8 @@ one Helm chart. License: Apache-2.0.
 ```bash
 cd backend && .venv/bin/python -m pytest && .venv/bin/ruff check kweights tests
 cd frontend && npm run typecheck && npm run lint && npm run build
-cd operator && make test && make generate   # generate after changes in api/ or kubebuilder markers
+cd operator && make test && make generate   # after changes in api/, kubebuilder markers or the chart
+cd operator && make bundle VERSION=0.3.0 && operator-sdk bundle validate bundle/0.3.0 --select-optional suite=operatorframework
 helm lint deploy/helm/kweights --strict
 ```
 
@@ -47,6 +50,11 @@ and smoke-tests both images, and fails when `make generate` output is out of dat
   `kweights` creates a `KWeight` and the operator runs a Job in the target project.
 - **KWeight** (`kweights.github.io/v1alpha1`): source and target are immutable; one model per PVC;
   `deletionPolicy` defaults to `Retain`; tokens live in Secrets, never in the spec or logs.
+- **KWeightsApp** (OperatorHub installs): its spec is the chart's values; the operator renders
+  its embedded chart copy with Helm's engine and applies it server-side. It forces
+  `operator.enabled=true` and `operator.external=true`. The controller runs only with
+  `--app-controller` (on in the CSV, off in the chart); its RBAC is the separate
+  `config/rbac/app/role.yaml`, merged into the CSV only. Any chart change needs `make generate`.
 - **Not in scope:** OCI/ModelCar output and `hf://` URI deploys. Model Registry covers packaging;
   kweights does the steps before it (file selection, gated tokens, download once, verification).
 - **Secrets:** S3 keys stay in connection Secrets and reach Jobs through `envFrom`. Hugging Face

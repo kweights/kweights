@@ -1,57 +1,144 @@
 ---
-title: Install with Helm
-description: Install kweights in its own namespace with the Helm chart, with OpenShift login, OpenID Connect or a trusted proxy.
+title: Install kweights
+description: Install kweights from OperatorHub or with the Helm chart, with OpenShift login, OpenID Connect or a trusted proxy.
 sidebar:
   label: Installation
 ---
 
-kweights installs with a Helm chart, in its own namespace.
-The chart is published at `oci://ghcr.io/kweights/charts/kweights`; its source is `deploy/helm/kweights`
-in the [main repository](https://github.com/kweights/kweights).
+kweights installs in one of two ways. Both give the same web app and the same `KWeight` operator.
+Pick one; do not install both on a cluster.
+
+| Way | For | What you do |
+| --- | --- | --- |
+| [OperatorHub](#install-from-operatorhub) | OpenShift | Install the operator, then create a `KWeightsApp` |
+| [Helm](#install-with-helm) | OpenShift and Kubernetes | `helm install` |
 
 ## Before you start
 
-- OpenShift 4.14 or later with OpenShift AI (or Open Data Hub). Data science projects, their
-  S3 connections and their cluster storage (PVCs) come from the OpenShift AI dashboard.
-  kweights v0.2 was tested on OpenShift AI 3.5.3 with OpenShift 4.22.
-- Helm 3 or Helm 4. CI tests the chart with Helm 3.22 and 4.3.
-- Cluster admin rights for the install. The chart creates a ClusterRole and ClusterRoleBindings
-  (or RoleBindings in the namespaces you list).
-- A storage class for a `ReadWriteOnce` volume. Its size must hold the largest single file of
-  each import that runs at the same time (default: 2 imports, 100 GiB).
-- Egress to `huggingface.co` and its file hosts, or a Hub mirror (`imports.hfEndpoint`).
+- OpenShift with OpenShift AI (or Open Data Hub). Data science projects, their S3 connections and
+  their cluster storage (PVCs) come from the OpenShift AI dashboard. OperatorHub installs need
+  OpenShift 4.18 or later. kweights was tested on OpenShift AI 3.5.3 with OpenShift 4.22.
+- Cluster admin rights for the install. kweights creates a CustomResourceDefinition, ClusterRoles
+  and ClusterRoleBindings.
+- A storage class for `ReadWriteOnce` volumes: the web app's data volume, and the staging volume
+  of each S3 import, which holds the largest single file of the model (default limit 100 GiB).
+- Egress to `huggingface.co` and its file hosts, or a Hub mirror.
 
-## Images
+## Install from OperatorHub
 
-The chart pulls `ghcr.io/kweights/kweights` and `ghcr.io/kweights/kweights-operator` with the tag of
-its own version (`0.2.0`). The `main` tag follows the main branch. For a disconnected cluster or
-your own registry, build the images and push them there:
+> [!NOTE]
+> **Community catalog**
+> kweights is submitted to the community catalog of OperatorHub. Until it is listed there,
+> install the same bundle with `operator-sdk run bundle ghcr.io/kweights/kweights-operator-bundle:0.3.0 -n kweights`.
+
+### 1. Install the operator
+
+In the OpenShift console, open OperatorHub (in newer versions it is called the software
+catalog), search for **kweights** and install it. Keep the suggested
+namespace `kweights` and the mode **All namespaces on the cluster**.
+
+Or with `oc`:
 
 ```bash
-git clone https://github.com/kweights/kweights.git
-cd kweights
-podman build -t <registry>/kweights:0.2.0 -f Containerfile .
-podman push <registry>/kweights:0.2.0
-# Only for the operator (operator.enabled=true):
-podman build -t <registry>/kweights-operator:0.2.0 operator/
-podman push <registry>/kweights-operator:0.2.0
+oc create namespace kweights
+oc apply -f - <<'EOF'
+apiVersion: operators.coreos.com/v1
+kind: OperatorGroup
+metadata:
+  name: kweights
+  namespace: kweights
+spec: {}
+---
+apiVersion: operators.coreos.com/v1alpha1
+kind: Subscription
+metadata:
+  name: kweights
+  namespace: kweights
+spec:
+  channel: alpha
+  name: kweights
+  source: community-operators
+  sourceNamespace: openshift-marketplace
+EOF
+oc get csv -n kweights   # wait for PHASE Succeeded
 ```
 
-Then add `--set image.repository=<registry>/kweights` to the commands below, and
-`--set operator.image.repository=<registry>/kweights-operator` with the operator.
+The operator can now run imports: `oc get kweights -A` works, and so does `oc apply` of a
+[KWeight](../concepts/kweight-resource.md).
 
-## Pick a sign-in mode
+### 2. Create the web app
 
-The administrator picks one mode with the Helm value `auth.mode`.
-In every mode, permissions come from Kubernetes RBAC.
-[Authentication](../administration/authentication.md) explains each mode.
+The web app is a `KWeightsApp` in the namespace `kweights`. After the install, the console
+offers to create one. Or:
+
+```bash
+oc apply -f - <<'EOF'
+apiVersion: kweights.github.io/v1alpha1
+kind: KWeightsApp
+metadata:
+  name: kweights
+  namespace: kweights
+spec:
+  adminGroups: [ai-platform-admins]   # may see every import; optional
+EOF
+oc get kwapp -n kweights   # PHASE Ready, and the URL
+```
+
+Users sign in with the cluster's login page. The spec takes the same settings as the
+[Helm values](../reference/helm-values.md): other sign-in modes, limits to some projects,
+certificates and more. [The KWeightsApp resource](../concepts/kweightsapp-resource.md) explains
+how it works.
+
+For example, with OpenID Connect (create the Secret first, as in
+[OpenID Connect](#openid-connect) below):
+
+```yaml
+apiVersion: kweights.github.io/v1alpha1
+kind: KWeightsApp
+metadata:
+  name: kweights
+  namespace: kweights
+spec:
+  auth:
+    mode: oidc
+    oidc:
+      issuer: https://keycloak.example.com/realms/ai
+      clientId: kweights
+      existingSecret: kweights-oidc
+  route:
+    host: kweights.apps.example.com
+```
+
+### Operator settings
+
+Set environment variables in the Subscription, for example a Hugging Face mirror or a storage
+class for the staging volumes:
+
+```bash
+oc patch subscription kweights -n kweights --type merge -p \
+  '{"spec":{"config":{"env":[{"name":"KWEIGHTS_HF_ENDPOINT","value":"https://hf-mirror.example.com"},
+  {"name":"KWEIGHTS_STAGING_STORAGE_CLASS","value":"fast-ssd"}]}}}'
+```
+
+Every setting is in [Configuration](../reference/configuration.md#operator). The cluster-wide
+proxy is passed on to every import.
+
+## Install with Helm
+
+The chart is `oci://ghcr.io/kweights/charts/kweights`; its source is `deploy/helm/kweights` in
+the [main repository](https://github.com/kweights/kweights). It installs the web app and the
+operator. Helm 3 or Helm 4; CI tests the chart with Helm 3.22 and 4.3.
+
+The administrator picks a sign-in mode with the value `auth.mode`. In every mode, permissions
+come from Kubernetes RBAC. [Authentication](../administration/authentication.md) explains each
+mode.
 
 ### OpenShift login (default)
 
 Users sign in with the cluster's login page. An oauth-proxy sidecar runs in front of the app.
 
 ```bash
-helm install kweights oci://ghcr.io/kweights/charts/kweights --version 0.2.0 \
+helm install kweights oci://ghcr.io/kweights/charts/kweights --version 0.3.0 \
   --namespace kweights --create-namespace \
   --set adminGroups='{ai-platform-admins}'
 ```
@@ -67,7 +154,7 @@ oc create secret generic kweights-oidc -n kweights \
   --from-literal=OIDC_CLIENT_SECRET='<client secret>' \
   --from-literal=SESSION_SECRET="$(openssl rand -base64 48)"
 
-helm install kweights oci://ghcr.io/kweights/charts/kweights --version 0.2.0 \
+helm install kweights oci://ghcr.io/kweights/charts/kweights --version 0.3.0 \
   --namespace kweights \
   --set auth.mode=oidc \
   --set auth.oidc.issuer=https://keycloak.example.com/realms/ai \
@@ -124,7 +211,7 @@ auth:
 ```
 
 ```bash
-helm install kweights oci://ghcr.io/kweights/charts/kweights --version 0.2.0 \
+helm install kweights oci://ghcr.io/kweights/charts/kweights --version 0.3.0 \
   --namespace kweights --create-namespace -f proxy-values.yaml
 ```
 
@@ -132,66 +219,96 @@ The proxy must replace these headers on every request, so a client cannot send i
 Check which header carries the user name that the cluster uses: oauth2-proxy sends the
 provider's user ID in `X-Forwarded-User` and the user name in `X-Forwarded-Preferred-Username`.
 
+The same settings work in the spec of a `KWeightsApp`.
+
 ### Development without sign-in
 
 `auth.mode=none` gives every visitor the same user. The chart needs `auth.none.allow=true` for it.
 Use it only on a cluster nobody else can reach.
 
+### What the chart installs
+
+- The web app: Deployment, Service, Route, a data volume, and roles to read the projects'
+  connections and ask the API server what each user may do.
+- The `KWeight` CustomResourceDefinition (`oc get kweights`). It stays when the chart is
+  uninstalled, so the KWeights are not lost.
+- The operator (`ghcr.io/kweights/kweights-operator`). It runs each import as a Job in the
+  KWeight's project, with the kweights image as the importer. It creates a ServiceAccount, Role
+  and RoleBinding `kweights-importer` in each project that runs an import.
+- Roles: project editors and admins may create KWeights, viewers may read them.
+
+The operator works in every namespace, also when `connections.namespaces` limits the web page.
+On plain Kubernetes, set `operator.openshiftCA=false`.
+
+Two values change this:
+
+- `operator.enabled=false`: no operator and no CRD. The web app then downloads in its own pod,
+  into S3 connections only. This was the default before v0.3.
+- `operator.external=true`: only the web app, for an operator that was installed some other way.
+
+### Your own registry
+
+The chart pulls `ghcr.io/kweights/kweights` and `ghcr.io/kweights/kweights-operator` with the tag
+of its own version (`0.3.0`). The `main` tag follows the main branch. For a disconnected cluster
+or your own registry, build the images and push them there:
+
+```bash
+git clone https://github.com/kweights/kweights.git
+cd kweights
+podman build -t <registry>/kweights:0.3.0 -f Containerfile .
+podman push <registry>/kweights:0.3.0
+podman build -t <registry>/kweights-operator:0.3.0 operator/
+podman push <registry>/kweights-operator:0.3.0
+```
+
+Then add `--set image.repository=<registry>/kweights` and
+`--set operator.image.repository=<registry>/kweights-operator`.
+
 ## Open it
 
 ```bash
-oc get route kweights -n kweights -o jsonpath='https://{.spec.host}{"\n"}'
+oc get kwapp -n kweights                                                  # OperatorHub
+oc get route kweights -n kweights -o jsonpath='https://{.spec.host}{"\n"}'   # Helm
 ```
 
 ## Give people access
 
 kweights asks the cluster what each user may do in each project.
-Users with the `edit` role in a project may import into its connections (and, with the
-operator, its PVCs). Users with the `admin` role may also delete models.
+Users with the `edit` role in a project may import into its connections and PVCs. Users with
+the `admin` role may also delete models.
 See [access and permissions](../administration/access.md).
 
-## The operator and PVC targets
+## Upgrade and uninstall
 
-The operator is off by default. Turn it on with one value, at install or later:
+**OperatorHub.** OLM upgrades the operator when a new version is in the channel (automatically
+or after your approval, as set in the Subscription). The operator then updates each
+`KWeightsApp` to its own version. To uninstall:
 
 ```bash
-helm upgrade --install kweights oci://ghcr.io/kweights/charts/kweights --version 0.2.0 -n kweights --reuse-values \
-  --set operator.enabled=true
+oc delete kweightsapp --all -n kweights    # removes the web app
+oc delete kweights --all -A                # optional: removes the KWeights (and their finalizers)
+csv=$(oc get subscription kweights -n kweights -o jsonpath='{.status.installedCSV}')
+oc delete subscription kweights -n kweights
+oc delete csv "$csv" -n kweights
 ```
 
-This installs:
+OLM keeps the CRDs. To remove them too:
+`oc delete crd kweights.kweights.github.io kweightsapps.kweights.github.io`.
 
-- the `KWeight` CustomResourceDefinition (`oc get kweights`). It stays when the chart is
-  uninstalled, so the KWeights are not lost;
-- the operator (`ghcr.io/kweights/kweights-operator`). It runs each import as a Job in the
-  KWeight's project, with the kweights image as the importer;
-- roles: project editors and admins may create KWeights, viewers may read them.
-
-The web page then creates KWeights instead of downloading in its own pod
-(`operator.webImports=true`). The Import page can then store a model on a PVC too. The web
-app's service account may then also create and patch Secrets, for tokens typed in the page.
-
-The operator works in every namespace, also when `connections.namespaces` limits the web page.
-It creates a ServiceAccount, Role and RoleBinding `kweights-importer` in each project that
-runs an import. On plain Kubernetes, set `operator.openshiftCA=false`.
-
-The operator and PVC imports were tested on OpenShift AI 3.5. See
-[the KWeight resource](../concepts/kweight-resource.md).
-
-## Upgrade and uninstall
+**Helm.**
 
 ```bash
 helm upgrade kweights oci://ghcr.io/kweights/charts/kweights --version <new version> -n kweights --reuse-values
 helm uninstall kweights -n kweights
 ```
 
-An upgrade restarts the pod. Running imports are marked "interrupted"; resume them on the
-Activity page. Uninstall keeps the models in the buckets and on the PVCs. It deletes the data
-volume with the job list.
+An upgrade from v0.2 turns the operator on, unless you set `operator.enabled=false` before.
+Imports that the web app ran itself stay on the Activity page.
 
-Uninstall keeps the KWeight CRD and the KWeights. To remove them too, run
-`oc delete kweights --all -A` before `helm uninstall`: the operator must still run to remove
-their finalizers. Then, after the uninstall, run `oc delete crd kweights.kweights.github.io`.
+In both ways, uninstalling keeps the models in the buckets and on the PVCs. It deletes the web
+app's data volume. Helm keeps the KWeight CRD and the KWeights. To remove them too, run
+`oc delete kweights --all -A` first, while the operator still runs to remove their finalizers.
+Then, after the uninstall, run `oc delete crd kweights.kweights.github.io`.
 
 ## Next steps
 

@@ -1,0 +1,3 @@
+# The operator comes from OperatorHub (OLM): only the web app, which creates KWeights.
+operator:
+  external: true

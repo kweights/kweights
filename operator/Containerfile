@@ -13,7 +13,7 @@ RUN go build -trimpath -ldflags="-s -w" -o /opt/app-root/kweights-operator ./cmd
 
 FROM registry.access.redhat.com/ubi9/ubi-micro:9.9-1794478307@sha256:dbd325b96bcd432dd42816d31412bdf1dc0fb973b79ed310344bc23c76c068db
 LABEL org.opencontainers.image.title="kweights-operator" \
-      org.opencontainers.image.description="Runs KWeight imports as Jobs" \
+      org.opencontainers.image.description="Runs KWeight imports as Jobs and installs the kweights web app (KWeightsApp)" \
       org.opencontainers.image.source="https://github.com/kweights/kweights" \
       org.opencontainers.image.licenses="Apache-2.0"
 COPY --from=build /opt/app-root/kweights-operator /usr/local/bin/kweights-operator

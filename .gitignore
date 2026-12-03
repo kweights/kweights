@@ -15,6 +15,7 @@ frontend/dist/
 # Local project memory (SQLite + notes), not shared
 memory/
 operator/bin/
+operator/bundle/
 
 # Local lab cluster notes, scripts and tools (never committed)
 /lab/
