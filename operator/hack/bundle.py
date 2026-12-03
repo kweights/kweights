@@ -7,11 +7,12 @@ Writes DIR/VERSION/ (default DIR: bundle/) in the layout of the community catalo
 (redhat-openshift-ecosystem/community-operators-prod, operators/kweights/VERSION/):
 
   manifests/kweights.clusterserviceversion.yaml   from olm/csv.yaml.in
-  manifests/kweights.github.io_kweights.yaml      the CRD (config/crd, from `make generate`)
+  manifests/kweights.github.io_kweights*.yaml     the CRDs (config/crd, from `make generate`)
   metadata/annotations.yaml                        package, channel, OpenShift versions
   bundle.Dockerfile                                builds the bundle image
 
-The permissions come from config/rbac/role.yaml, the icon from brand/icon.svg. Run from operator/.
+The permissions come from config/rbac/role.yaml and config/rbac/app/role.yaml, the icon from
+brand/icon.svg, the oauth-proxy image from the chart's values.yaml. Run from operator/.
 No dependencies beyond Python 3.
 """
 import argparse
@@ -38,10 +39,23 @@ ANNOTATIONS = {
 
 
 def rules(indent: int) -> str:
-    """The rules of the generated ClusterRole, indented for the CSV."""
-    text = (HERE / "config/rbac/role.yaml").read_text()
-    body = text.split("\nrules:\n", 1)[1].rstrip("\n")
-    return "\n".join(" " * indent + line if line else line for line in body.split("\n"))
+    """The rules of both generated ClusterRoles (KWeight and KWeightsApp controllers), indented
+    for the CSV."""
+    lines = []
+    for role in ("config/rbac/role.yaml", "config/rbac/app/role.yaml"):
+        text = (HERE / role).read_text()
+        lines += text.split("\nrules:\n", 1)[1].rstrip("\n").split("\n")
+    return "\n".join(" " * indent + line if line else line for line in lines)
+
+
+def oauth_proxy_image() -> str:
+    """auth.openshift.image of the chart (the oauth-proxy): repository@digest (or :tag)."""
+    values = (REPO / "deploy/helm/kweights/values.yaml").read_text()
+    block = values.split("\n  openshift:\n", 1)[1]
+    repo = re.search(r"repository:\s*(\S+)", block).group(1)
+    digest = re.search(r"digest:\s*\"?([^\s\"]*)", block).group(1)
+    tag = re.search(r"tag:\s*\"?([^\s\"]*)", block).group(1)
+    return f"{repo}@{digest}" if digest else f"{repo}:{tag}"
 
 
 def main() -> None:
@@ -63,6 +77,7 @@ def main() -> None:
         "ICON": base64.b64encode((REPO / "brand/icon.svg").read_bytes()).decode(),
         "REPLACES": f"  replaces: kweights.v{a.replaces}\n" if a.replaces else "",
         "RULES": rules(12),
+        "OAUTH_PROXY_IMAGE": oauth_proxy_image(),
     }
     for key, value in values.items():
         csv = csv.replace(f"@{key}@", value)
@@ -76,7 +91,8 @@ def main() -> None:
     (out / "manifests").mkdir(parents=True)
     (out / "metadata").mkdir()
     (out / "manifests/kweights.clusterserviceversion.yaml").write_text(csv)
-    shutil.copy(HERE / "config/crd/kweights.github.io_kweights.yaml", out / "manifests/")
+    for crd in ("kweights.github.io_kweights.yaml", "kweights.github.io_kweightsapps.yaml"):
+        shutil.copy(HERE / "config/crd" / crd, out / "manifests/")
     (out / "metadata/annotations.yaml").write_text(
         "annotations:\n" + "".join(f'  {k}: "{v}"\n' for k, v in ANNOTATIONS.items()))
     (out / "bundle.Dockerfile").write_text(

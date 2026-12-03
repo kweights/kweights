@@ -7,8 +7,7 @@ description: One Kubernetes resource per model import, into an S3 connection or 
 > **Tested on OpenShift AI 3.5**
 > The `KWeight` resource and the operator were tested on OpenShift AI 3.5.3 (OpenShift 4.22):
 > imports into an S3 connection and into a PVC, conflict detection, retry and
-> `deletionPolicy: Delete`. The chart installs them only with `operator.enabled=true`. The API
-> version is `v1alpha1`: fields may change before 1.0.
+> `deletionPolicy: Delete`. The API version is `v1alpha1`: fields may change before 1.0.
 
 ## Goal
 
@@ -23,17 +22,15 @@ qwen-27b-gguf   unsloth/Qwen3.8-27B-GGUF   s3:my-s3/qwen-27b-gguf          gguf 
 glm-flash       zai-org/GLM-5.3-Flash      pvc:glm-models/glm-5.3-flash    safetensors   305.8Gi    Copying   2m
 ```
 
-The short name is `kw`: `oc get kw`. The web UI creates KWeights too; that path has not been
-tested in a browser yet.
+The short name is `kw`: `oc get kw`. The web UI creates KWeights too: an import started on the
+Import page is a KWeight.
 
-## Turn it on
+## Where it comes from
 
-```bash
-helm upgrade --install kweights oci://ghcr.io/kweights/charts/kweights --version 0.2.0 -n kweights --set operator.enabled=true
-```
-
-This installs the CRD, the operator and roles: project editors and admins may create
-KWeights, viewers may read them. See [installation](../getting-started/installation.md).
+The operator and the `KWeight` CRD come with every install since v0.3: from OperatorHub, or
+from the Helm chart, where `operator.enabled` is `true` by default. Project editors and admins
+may create KWeights, viewers may read them. See
+[installation](../getting-started/installation.md).
 
 ## Example
 

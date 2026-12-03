@@ -48,12 +48,13 @@ Who may import where is decided by the cluster's own RBAC.
 | `KWeight` custom resource and operator (`oc get kweights`)                 | v0.2, tested on OpenShift AI 3.5 |
 | PVC targets, marked as model storage for the dashboard                     | v0.2, tested on OpenShift AI 3.5 |
 | First release (v0.2.0): published images and chart                         | v0.2.0, 4 Dec 2026               |
-| Install from OperatorHub                                                   | Planned                          |
+| Operator on by default in the chart; `operator.external`                   | v0.3                             |
+| Install from OperatorHub, web app from a `KWeightsApp`                     | v0.3, community catalog          |
 | Register imported models in Model Registry                                 | Planned                          |
 
 ## Where to go next
 
-- [Install kweights](getting-started/installation.md) with Helm.
+- [Install kweights](getting-started/installation.md) from OperatorHub or with Helm.
 - [Import your first model](getting-started/first-import.md).
 - Read the [architecture](concepts/architecture.md) and the
   [security model](concepts/security.md).

@@ -1,0 +1,21 @@
+apiVersion: v2
+name: kweights
+description: Load Hugging Face models into Kubernetes and OpenShift AI, verified and ready to serve.
+type: application
+version: 0.2.0
+appVersion: "0.2.0"
+kubeVersion: ">=1.27.0-0"
+home: https://github.com/kweights/kweights
+sources:
+  - https://github.com/kweights/kweights
+keywords:
+  - openshift-ai
+  - hugging-face
+  - models
+  - s3
+  - kserve
+maintainers:
+  - name: kweights maintainers
+    url: https://github.com/kweights/kweights
+annotations:
+  artifacthub.io/license: Apache-2.0

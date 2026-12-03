@@ -8,6 +8,12 @@ metadata:
       [
         {
           "apiVersion": "kweights.github.io/v1alpha1",
+          "kind": "KWeightsApp",
+          "metadata": {"name": "kweights", "namespace": "kweights"},
+          "spec": {"adminGroups": []}
+        },
+        {
+          "apiVersion": "kweights.github.io/v1alpha1",
           "kind": "KWeight",
           "metadata": {"name": "qwen3"},
           "spec": {
@@ -17,6 +23,14 @@ metadata:
         }
       ]
     capabilities: Basic Install
+    operatorframework.io/suggested-namespace: kweights
+    operatorframework.io/initialization-resource: |-
+      {
+        "apiVersion": "kweights.github.io/v1alpha1",
+        "kind": "KWeightsApp",
+        "metadata": {"name": "kweights", "namespace": "kweights"},
+        "spec": {"adminGroups": []}
+      }
     categories: AI/Machine Learning
     containerImage: @OPERATOR_IMAGE@
     createdAt: "@CREATED@"
@@ -60,8 +74,15 @@ spec:
     an S3 connection or a PVC of an OpenShift AI data science project. It picks the right files,
     checks that the model is complete, and records where it came from.
 
-    Each import is a `KWeight` resource in the project. The operator runs the import as a Job
-    in that project and reports the result in the status:
+    The operator does two things:
+
+    * **Imports.** Each import is a `KWeight` resource in the project. The operator runs the
+      import as a Job in that project and reports the result in the status.
+    * **The web app.** A `KWeightsApp` installs the kweights web app (import page, model list,
+      activity) in its namespace, with the OpenShift login. Users sign in with their cluster
+      account and see the S3 connections and PVCs of the projects they may edit.
+
+    A `KWeight` for an S3 connection:
 
     ```yaml
     apiVersion: kweights.github.io/v1alpha1
@@ -91,10 +112,36 @@ spec:
     * Marks a PVC target as model storage, so **Deploy model** offers it.
     * Gated and private models: a token in a Secret of the project (`tokenSecretRef`).
 
+    **Install the web app**
+
+    After installing the operator, create a `KWeightsApp` in the namespace `kweights`:
+
+    ```yaml
+    apiVersion: kweights.github.io/v1alpha1
+    kind: KWeightsApp
+    metadata:
+      name: kweights
+      namespace: kweights
+    spec:
+      adminGroups: [ai-platform-admins]   # may see every import
+    ```
+
+    `oc get kwapp -n kweights` shows its URL when it is `Ready`. The spec takes the values of
+    the kweights Helm chart: sign-in with OpenID Connect or a trusted proxy, limiting kweights
+    to some projects, certificates and more. See the
+    [documentation](https://kweights.github.io/docs/).
+
     **Who may import**
 
     Anyone who may create `KWeight` resources in a project. OLM adds them to the `admin` and
-    `edit` roles, and read access to `view`.
+    `edit` roles, and read access to `view`. The web app checks the same rights for each user.
+
+    **Permissions**
+
+    To install the web app, the operator holds the rights it gives the web app: list
+    namespaces, read Secrets (the S3 connections) and PVCs in all projects, and ask the API
+    server what each user may do. The web app only shows a project's connections to users
+    who may read its Secrets.
 
     **Settings**
 
@@ -102,12 +149,10 @@ spec:
     `KWEIGHTS_HF_ENDPOINT` (a Hugging Face mirror), `KWEIGHTS_STAGING_SIZE` (default `100Gi`) or
     `KWEIGHTS_STAGING_STORAGE_CLASS`. The cluster-wide proxy is passed on to every import.
 
-    **Web app**
+    **Helm instead**
 
-    This installs the operator only. The kweights web app (import page, model list, activity)
-    is installed with Helm and uses this operator:
-    `helm install kweights oci://ghcr.io/kweights/charts/kweights --set operator.external=true`.
-    See the [documentation](https://kweights.github.io/docs/).
+    The same web app and operator can be installed with the Helm chart
+    `oci://ghcr.io/kweights/charts/kweights`. Do not install both.
   installModes:
     - type: OwnNamespace
       supported: false
@@ -138,11 +183,36 @@ spec:
           - path: storageUri
             displayName: Storage URI
             description: Where the model is, for example s3://bucket/path or pvc://claim/path.
+      - name: kweightsapps.kweights.github.io
+        version: v1alpha1
+        kind: KWeightsApp
+        displayName: kweights web app
+        description: Installs the kweights web app in its namespace. The spec takes the values of the kweights Helm chart.
+        resources:
+          - kind: Deployment
+            version: v1
+          - kind: Service
+            version: v1
+          - kind: Route
+            version: v1
+          - kind: ServiceAccount
+            version: v1
+        statusDescriptors:
+          - path: phase
+            displayName: Phase
+            description: Installing, Ready, Failed or Deleting.
+          - path: url
+            displayName: URL
+            description: Where to open the web app.
+            x-descriptors:
+              - urn:alm:descriptor:org.w3:link
   relatedImages:
     - name: operator
       image: @OPERATOR_IMAGE@
     - name: importer
       image: @IMPORTER_IMAGE@
+    - name: oauth-proxy
+      image: @OAUTH_PROXY_IMAGE@
   install:
     strategy: deployment
     spec:
@@ -183,6 +253,8 @@ spec:
                         value: @IMPORTER_IMAGE@
                       - name: KWEIGHTS_OPENSHIFT_CA
                         value: "true"
+                      - name: KWEIGHTS_APP_CONTROLLER
+                        value: "true"
                       - name: KWEIGHTS_ZAP_ENCODER
                         value: json
                     ports:
@@ -205,7 +277,7 @@ spec:
                         cpu: 50m
                         memory: 64Mi
                       limits:
-                        memory: 256Mi
+                        memory: 512Mi
                     securityContext:
                       allowPrivilegeEscalation: false
                       readOnlyRootFilesystem: true

@@ -81,7 +81,7 @@ import that runs at the same time (`imports.workers`, default 2).
 
 ## PVC targets
 
-With the operator (`operator.enabled=true`), a model can also go to a PersistentVolumeClaim in
+With the operator (the default since v0.3), a model can also go to a PersistentVolumeClaim in
 the project, what the OpenShift AI dashboard calls cluster storage. Choose **Store in: PVC** on
 the Import page, or write a [KWeight](../concepts/kweight-resource.md) with `target.pvc`.
 

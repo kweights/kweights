@@ -11,6 +11,7 @@ import (
 	"k8s.io/apimachinery/pkg/api/resource"
 	"k8s.io/apimachinery/pkg/runtime"
 	utilruntime "k8s.io/apimachinery/pkg/util/runtime"
+	"k8s.io/client-go/dynamic"
 	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/healthz"
@@ -18,6 +19,7 @@ import (
 	metricsserver "sigs.k8s.io/controller-runtime/pkg/metrics/server"
 
 	kwv1 "github.com/kweights/kweights/operator/api/v1alpha1"
+	"github.com/kweights/kweights/operator/internal/app"
 	"github.com/kweights/kweights/operator/internal/controller"
 )
 
@@ -32,6 +34,7 @@ func main() {
 		pullPolicy, stagingSize                  string
 		cpuRequest, memRequest, cpuLimit, memLim string
 		backoff                                  int
+		appController                            bool
 	)
 	flag.StringVar(&metricsAddr, "metrics-bind-address", ":8080", "Address of the metrics endpoint (0 turns it off).")
 	flag.StringVar(&probeAddr, "health-probe-bind-address", ":8081", "Address of /healthz and /readyz.")
@@ -47,6 +50,7 @@ func main() {
 	flag.StringVar(&cpuLimit, "importer-cpu-limit", "", "CPU limit of the importer (default none).")
 	flag.StringVar(&memLim, "importer-memory-limit", "2Gi", "Memory limit of the importer.")
 	flag.IntVar(&backoff, "backoff-limit", 3, "Retries of a crashed or evicted importer pod.")
+	flag.BoolVar(&appController, "app-controller", false, "Also install the web app of each KWeightsApp (OperatorHub installs).")
 	opts := zap.Options{}
 	opts.BindFlags(flag.CommandLine)
 	// Every flag can also come from an environment variable: --staging-size from
@@ -98,13 +102,27 @@ func main() {
 	if err := r.SetupWithManager(mgr); err != nil {
 		fail(err, "cannot set up the controller")
 	}
+	if appController {
+		ch, err := app.LoadChart()
+		if err != nil {
+			fail(err, "cannot load the web app chart")
+		}
+		ar := &app.Reconciler{Client: mgr.GetClient(), Scheme: mgr.GetScheme(), Chart: ch, Config: app.Config{
+			WebImage: app.ParseImage(cfg.ImporterImage),
+			Version:  ch.Metadata.AppVersion,
+			Lookups:  app.Lookups{Dynamic: dynamic.NewForConfigOrDie(mgr.GetConfig()), Mapper: mgr.GetRESTMapper()},
+		}}
+		if err := ar.SetupWithManager(mgr); err != nil {
+			fail(err, "cannot set up the KWeightsApp controller")
+		}
+	}
 	if err := mgr.AddHealthzCheck("healthz", healthz.Ping); err != nil {
 		fail(err, "cannot add the health check")
 	}
 	if err := mgr.AddReadyzCheck("readyz", healthz.Ping); err != nil {
 		fail(err, "cannot add the ready check")
 	}
-	setupLog.Info("starting", "importerImage", cfg.ImporterImage)
+	setupLog.Info("starting", "importerImage", cfg.ImporterImage, "appController", appController)
 	if err := mgr.Start(ctrl.SetupSignalHandler()); err != nil {
 		fail(err, "the manager stopped")
 	}

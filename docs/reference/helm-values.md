@@ -38,7 +38,8 @@ The chart is `oci://ghcr.io/kweights/charts/kweights` (source: `deploy/helm/kwei
 | `networkPolicy.enabled`                                  | `true`                                        | Create the NetworkPolicy                                                                   |
 | `resources`                                              | 100m CPU, 512Mi to 2Gi memory                 | App container resources                                                                    |
 | `extraEnv`, `extraVolumes`, `extraVolumeMounts`          | empty                                         | Anything else                                                                              |
-| `operator.enabled`                                       | `false`                                       | Install the operator and the KWeight CRD                                                   |
+| `operator.enabled`                                       | `true`                                        | The operator and the KWeight CRD. `false`: the web app imports itself, S3 only             |
+| `operator.external`                                      | `false`                                       | The operator comes from elsewhere (OperatorHub): install only the web app                  |
 | `operator.webImports`                                    | `true`                                        | The web page creates KWeights                                                              |
 | `operator.installCRD`, `.aggregateRoles`                 | `true`                                        | CRD, and KWeight rights in the edit, admin and view roles                                  |
 | `operator.importer.stagingSize`                          | `100Gi`                                       | Staging volume of S3 imports (largest file)                                                |

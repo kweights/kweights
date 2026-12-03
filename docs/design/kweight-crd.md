@@ -210,6 +210,9 @@ deploy/helm/kweights + CRD, operator Deployment, aggregated roles
 3. Chart: CRD, operator, roles. Web UI creates KWeights (done: `operator.enabled`,
    `IMPORT_RUNNER=kweights`, retry annotation `kweights.github.io/retry`).
 4. PVC target with the dashboard annotations. Test on the lab cluster.
+5. OperatorHub (v0.3): OLM bundle for the community catalog. The operator also installs the
+   web app from a `KWeightsApp` (spec = chart values; the chart is embedded in the operator and
+   rendered with Helm's engine). The operator is on by default in the chart.
 
 ## Decisions (3 Dec 2026)
 
@@ -221,3 +224,19 @@ deploy/helm/kweights + CRD, operator Deployment, aggregated roles
    `dashboard.opendatahub.io/model-path`, or another KWeight's `kweights.github.io/kweight`)
    gets `TargetAvailable=False` with reason `PVCInUse`. Neither starts a Job.
 4. `deletionPolicy: Retain` is the default.
+
+## Decisions (4 Dec 2026, v0.3)
+
+1. OperatorHub through the community catalog only. The certified catalog is not planned now.
+2. OLM installs only the operator, so the operator installs the web app from a `KWeightsApp`.
+   Its spec is free-form (the chart's values, checked against `values.schema.json`). The
+   operator embeds a copy of the chart (`make generate` copies it to `internal/app/chart`) and
+   renders it with Helm's engine, so Helm and OperatorHub installs stay the same objects.
+3. Kubernetes escalation prevention means the operator must hold every right it grants the web
+   app. These rights are in a separate role (`config/rbac/app/role.yaml`), used only in the CSV;
+   the Helm-installed operator keeps its narrow role and runs without `--app-controller`.
+4. Server-side apply with field owner `kweights-operator`. Objects carry
+   `kweights.github.io/app-name` and `-namespace` labels. Pruning skips PVCs; a finalizer removes
+   cluster-wide objects, which cannot have a namespaced owner.
+5. `operator.enabled` defaults to `true` in the chart. `operator.external=true` installs only
+   the web app.
